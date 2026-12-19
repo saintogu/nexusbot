@@ -1,4 +1,5 @@
-// Shared look for every command reply: purple embeds, plain lowercase text, no emoji.
+// Shared look for every command reply (styled like the bleed bot):
+// green = done, yellow = warning/error, purple = info. Sentence case, small icon in front.
 const { EmbedBuilder, PermissionsBitField } = require('discord.js');
 const { config } = require('./config');
 
@@ -15,9 +16,25 @@ function embed(desc, title) {
   return e;
 }
 
-/** One-line reply that tags the person: "@mod: banned **tom**" */
-function tagged(user, text) {
-  return embed(`${user}: ${text}`);
+const KINDS = {
+  approve: { color: 0xa4eb78, icon: '\u2705' },
+  warn: { color: 0xffd04f, icon: '\u26a0\ufe0f' },
+  deny: { color: 0xff6464, icon: '\u274c' },
+};
+
+/** "you can't ban yourself. i tried" -> "You can't ban yourself. I tried" */
+function sentence(text) {
+  return String(text)
+    .replace(/\bi(?=('m|'ll|'d|'ve)?\b)(?![-.])/g, 'I')
+    .replace(/(^|[.!?]\s+|\n)([a-z])/g, (_, a, b) => a + b.toUpperCase());
+}
+
+/** One-line reply that tags the person: "✅ @mod: Banned **tom**". kind = approve | warn | deny | neutral */
+function tagged(user, text, kind = 'neutral') {
+  const k = KINDS[kind];
+  const e = embed(`${k ? `${k.icon} ` : ''}${user}: ${sentence(text)}`);
+  if (k) e.setColor(k.color);
+  return e;
 }
 
 /** Embed with the person's name and avatar on top (for lists and help pages). */
@@ -54,4 +71,4 @@ function formatDuration(ms) {
   return `${Math.round(ms / 1000)} seconds`;
 }
 
-module.exports = { embed, tagged, withAuthor, color, permName, parseDuration, formatDuration };
+module.exports = { embed, tagged, sentence, withAuthor, color, permName, parseDuration, formatDuration };

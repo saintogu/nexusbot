@@ -1,21 +1,21 @@
 // Every command lives here. Each one works as a slash command (/ban) and a prefix command (,ban).
 //
 //   name, aliases   what you type
-//   category        'moderation' or 'other' (used by the help menu)
-//   short           one line for the slash command list and help menu (max 100 chars)
+//   category        'moderation' or 'other' (shown on the help page)
+//   short           one line for the slash command list and usage embed (max 100 chars)
 //   info            the longer explanation shown in help
 //   args            what the command takes (see args.js for the types)
 //   perms           permission the person needs
 //   run(ctx, a)     does the thing. `a` holds the args by name
 const {
   SlashCommandBuilder, PermissionFlagsBits: P, ChannelType,
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, ComponentType, MessageFlags,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, MessageFlags,
 } = require('discord.js');
 const store = require('./store');
 const { modLog } = require('./modlog');
 const { config } = require('./config');
 const { getHelpReply } = require('./ai');
-const { embed, tagged, withAuthor, permName, formatDuration, parseDuration } = require('./ui');
+const { embed, tagged, sentence, withAuthor, permName, formatDuration, parseDuration } = require('./ui');
 const { ArgError } = require('./args');
 
 const MAX_TIMEOUT = 28 * 864e5;
@@ -71,16 +71,13 @@ async function deleteRecent(channel, count) {
 async function purgeAll(ctx) {
   const channel = ctx.channel;
   const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('purgeall:yes').setLabel('yes, delete everything').setStyle(ButtonStyle.Danger),
-    new ButtonBuilder().setCustomId('purgeall:no').setLabel('cancel').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('purgeall:yes').setLabel('Yes, delete everything').setStyle(ButtonStyle.Danger),
+    new ButtonBuilder().setCustomId('purgeall:no').setLabel('Cancel').setStyle(ButtonStyle.Secondary),
   );
   const msg = await ctx.reply({
-    embeds: [embed(
-      `${ctx.user}: this deletes every message in ${channel}.\n` +
-      'the channel gets remade with the same name, settings and permissions, so it will just be empty after.\n\n' +
-      'you have 30 seconds to confirm.',
-      'purge all',
-    )],
+    embeds: [tagged(ctx.user,
+      `this deletes **every** message in ${channel}. the channel gets remade with the same name, settings and permissions, ` +
+      'so it will just be empty after. you have 30 seconds to confirm.', 'warn')],
     components: [row],
   });
 
@@ -91,83 +88,51 @@ async function purgeAll(ctx) {
   }).catch(() => null);
 
   if (!click) {
-    return msg.edit({ embeds: [tagged(ctx.user, 'timed out, nothing was deleted')], components: [] }).catch(() => {});
+    return msg.edit({ embeds: [tagged(ctx.user, 'timed out, nothing was deleted', 'warn')], components: [] }).catch(() => {});
   }
   if (click.customId === 'purgeall:no') {
-    return click.update({ embeds: [tagged(ctx.user, 'cancelled, nothing was deleted')], components: [] });
+    return click.update({ embeds: [tagged(ctx.user, 'cancelled, nothing was deleted', 'warn')], components: [] });
   }
 
   await click.update({ embeds: [tagged(ctx.user, 'clearing the channel...')], components: [] });
   const fresh = await channel.clone({ reason: `purge all by ${ctx.user.username}` });
   await fresh.setPosition(channel.position).catch(() => {});
   await channel.delete(`purge all by ${ctx.user.username}`);
-  await fresh.send({ embeds: [tagged(ctx.user, 'cleared this channel')], allowedMentions: { parse: [] } });
+  await fresh.send({ embeds: [tagged(ctx.user, 'cleared this channel', 'approve')], allowedMentions: { parse: [] } });
   modLog(ctx.guild, { action: `purge all in #${fresh.name}`, moderator: ctx.user });
 }
 
 // ------------------------------------------------------------------ help
 
-function categoryList(cat) {
-  return commands.filter((c) => c.category === cat).map((c) => `\`${c.name}\``).join(' ');
-}
-
-function helpHome(ctx) {
-  const name = ctx.client.user.username.toLowerCase();
-  return withAuthor(embed(
-    `hey, i'm ${name}. i hang out in the ${config.projectName.toLowerCase()} server, answer questions about the app when people get stuck, ` +
-    'and give the mods a few tools to keep things tidy.\n\n' +
-    `you can use my commands with \`${config.prefix}\` in front (like \`${config.prefix}ban\`) or as slash commands.`,
-    `${name} help`,
-  ), ctx.user).addFields(
-    { name: 'moderation', value: categoryList('moderation') },
-    { name: 'other', value: categoryList('other') },
-  ).setFooter({ text: 'pick a command from the menu below to see how it works' });
-}
-
-/** "command: ban" page: short info, then syntax + example in one code block. */
+/** "Command: ban" page: short info, then syntax + example in one code block. */
 function usageEmbed(ctx, cmd, prefix) {
   const p = prefix ?? (ctx.isSlash ? '/' : config.prefix);
-  const block = [`syntax: ${usageOf(cmd, p)}`];
-  if (cmd.example) block.push(`example: ${p}${cmd.example}`);
-  return embed(`${cmd.info}\n\`\`\`\n${block.join('\n')}\n\`\`\``, `command: ${cmd.name}`)
+  const block = [`Syntax: ${usageOf(cmd, p)}`];
+  if (cmd.example) block.push(`Example: ${p}${cmd.example}`);
+  return embed(`${sentence(cmd.short)}\n\`\`\`\n${block.join('\n')}\n\`\`\``, `Command: ${cmd.name}`)
     .setAuthor({ name: `${ctx.client.user.username.toLowerCase()} help`, iconURL: ctx.client.user.displayAvatarURL?.() });
 }
 
+/** Full page for ",help ban": description + aliases / parameters / information side by side. */
 function helpFor(ctx, cmd) {
-  return usageEmbed(ctx, cmd)
+  const info = [];
+  if (cmd.perms) info.push(`Permissions: ${sentence(permName(cmd.perms))}`);
+  info.push(`Module: ${cmd.category}`);
+  return withAuthor(embed(sentence(cmd.info), `Command: ${cmd.name}`), ctx.user)
     .addFields(
-      { name: 'aliases', value: cmd.aliases?.length ? cmd.aliases.join(', ') : 'none', inline: true },
-      { name: 'parameters', value: cmd.args.length ? cmd.args.map((a) => a.name).join(', ') : 'none', inline: true },
-      { name: 'information', value: cmd.perms ? `needs ${permName(cmd.perms)}` : 'anyone can use it', inline: true },
+      { name: '**Aliases**', value: cmd.aliases?.length ? cmd.aliases.join(', ') : 'N/A', inline: true },
+      { name: '**Parameters**', value: cmd.args.length ? cmd.args.map((x) => x.name).join(', ') : 'N/A', inline: true },
+      { name: '**Information**', value: info.join('\n'), inline: true },
     )
-    .setFooter({ text: `module: ${cmd.category}  ·  <> required, [] optional` });
+    .addFields({ name: '**Usage**', value: `\`\`\`\nSyntax: ${usageOf(cmd, ctx.isSlash ? '/' : config.prefix)}${cmd.example ? `\nExample: ${ctx.isSlash ? '/' : config.prefix}${cmd.example}` : ''}\n\`\`\`` })
+    .setFooter({ text: '<> = required, [] = optional' });
 }
 
-function helpMenu(selected) {
-  const menu = new StringSelectMenuBuilder()
-    .setCustomId('help:select')
-    .setPlaceholder('select command')
-    .addOptions(
-      { label: 'overview', value: '__home', description: 'back to the start', default: selected === '__home' },
-      ...commands.map((c) => ({ label: c.name, value: c.name, description: c.short.slice(0, 100), default: selected === c.name })),
-    );
-  return new ActionRowBuilder().addComponents(menu);
-}
-
-async function showHelp(ctx, start) {
-  const first = start ? helpFor(ctx, start) : helpHome(ctx);
-  const msg = await ctx.reply({ embeds: [first], components: [helpMenu(start?.name)] });
-
-  const collector = msg.createMessageComponentCollector({ componentType: ComponentType.StringSelect, time: 5 * 60_000 });
-  collector.on('collect', async (i) => {
-    if (i.user.id !== ctx.user.id) {
-      return i.reply({ embeds: [tagged(i.user, `this menu belongs to **${ctx.user.username}**, use \`${config.prefix}help\` to get your own`)], flags: MessageFlags.Ephemeral });
-    }
-    const value = i.values[0];
-    const cmd = commands.find((c) => c.name === value);
-    await i.update({ embeds: [cmd ? helpFor(ctx, cmd) : helpHome(ctx)], components: [helpMenu(value)] });
-  });
-  collector.on('end', () => msg.edit({ components: [] }).catch(() => {}));
+/** ",help" with nothing after it: one plain line, like bleed. */
+function helpLine(ctx) {
+  const p = ctx.isSlash ? '/' : config.prefix;
+  const names = commands.map((c) => `\`${c.name}\``).join(', ');
+  return `${ctx.user}: Use \`${p}help <command>\` to see how a command works. Commands: ${names}`;
 }
 
 // ------------------------------------------------------------------ the commands
@@ -200,7 +165,7 @@ const commands = [
       const ban = await ctx.guild.bans.fetch(a.user.user.id).catch(() => null);
       if (!ban) throw new ArgError(`${a.user.user.username} isn't banned`);
       await ctx.guild.members.unban(a.user.user.id, `${reasonText(a.reason)} (by ${ctx.user.username})`);
-      await ctx.ok(`unbanned ${who(a.user.user)}${forReason(a.reason)}`);
+      await ctx.ok(`unbanned ${who(a.user.user)}${a.reason ? ` (${a.reason})` : ""}`);
       modLog(ctx.guild, { action: 'unban', target: a.user.user, moderator: ctx.user, reason: a.reason });
     },
   },
@@ -277,10 +242,10 @@ const commands = [
     args: [user()], example: 'warnings @tom',
     async run(ctx, a) {
       const list = store.getWarnings(ctx.guild.id, a.user.user.id);
-      if (!list.length) return ctx.ok(`${who(a.user.user)} has no warnings`);
+      if (!list.length) return ctx.warn(`${who(a.user.user)} has no warnings`);
       const lines = list.map((w, n) => `\`${n + 1}\` ${w.reason} - by <@${w.modId}> <t:${Math.floor(w.at / 1000)}:R>`);
-      return ctx.reply({ embeds: [withAuthor(embed(lines.join('\n').slice(0, 4000), `warnings for ${a.user.user.username}`), ctx.user)
-        .setFooter({ text: `${list.length} warning${list.length === 1 ? '' : 's'}` })] });
+      return ctx.reply({ embeds: [withAuthor(embed(lines.join('\n').slice(0, 4000), `Warnings for ${a.user.user.username}`), ctx.user)
+        .setFooter({ text: `${list.length} ${list.length === 1 ? 'entry' : 'entries'}` })] });
     },
   },
   {
@@ -310,9 +275,9 @@ const commands = [
       if (ctx.isSlash) await ctx.interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const { deleted, tooOld } = await deleteRecent(ctx.channel, n);
       const text = `deleted ${deleted} message${deleted === 1 ? '' : 's'}` + (tooOld ? '\nsome were older than 2 weeks, so i skipped those' : '');
-      if (ctx.isSlash) await ctx.interaction.editReply({ embeds: [tagged(ctx.user, text)] });
+      if (ctx.isSlash) await ctx.interaction.editReply({ embeds: [tagged(ctx.user, text, 'approve')] });
       else {
-        const note = await ctx.channel.send({ embeds: [tagged(ctx.user, text)], allowedMentions: { parse: [] } });
+        const note = await ctx.channel.send({ embeds: [tagged(ctx.user, text, 'approve')], allowedMentions: { parse: [] } });
         setTimeout(() => note.delete().catch(() => {}), 4000);
       }
       modLog(ctx.guild, { action: `purge ${deleted} in #${ctx.channel.name}`, moderator: ctx.user });
@@ -429,16 +394,14 @@ const commands = [
   // ---- other
   {
     name: 'help', aliases: ['commands', 'h'], category: 'other',
-    short: 'see what i can do',
-    info: 'shows info about the bot and a menu where you can look up any command.',
+    short: 'see how a command works',
+    info: 'shows how a command works: what it does, its aliases, what you need to give it and who can use it.',
     args: [{ name: 'command', type: 'word', description: 'jump straight to one command' }], example: 'help ban',
     async run(ctx, a) {
-      let start = null;
-      if (a.command) {
-        start = findCommand(a.command.replace(/^[/,]/, ''));
-        if (!start) throw new ArgError(`there's no command called ${a.command}`);
-      }
-      return showHelp(ctx, start);
+      if (!a.command) return ctx.reply({ content: helpLine(ctx), allowedMentions: { parse: [] } });
+      const cmd = findCommand(a.command.replace(/^[/,]/, ''));
+      if (!cmd) throw new ArgError(`command \`${a.command}\` does not exist`);
+      return ctx.reply({ embeds: [helpFor(ctx, cmd)] });
     },
   },
   {
@@ -471,7 +434,7 @@ const commands = [
     async run(ctx, a) {
       const ch = a.channel || ctx.channel;
       await ch.send({ content: a.message, allowedMentions: { parse: [] } });
-      if (ctx.isSlash) await ctx.interaction.reply({ embeds: [tagged(ctx.user, `sent in ${ch}`)], flags: MessageFlags.Ephemeral });
+      if (ctx.isSlash) await ctx.interaction.reply({ embeds: [tagged(ctx.user, `sent in ${ch}`, 'approve')], flags: MessageFlags.Ephemeral });
       else ctx.message.delete().catch(() => {});
     },
   },
@@ -487,7 +450,7 @@ const commands = [
         if (t.any?.length) parts.push(`and one of: ${t.any.join(', ')}`);
         return `\`${config.triggers.indexOf(t) + 1}\` **${t.name}**\n${parts.join('\n')}`;
       });
-      await ctx.reply({ embeds: [withAuthor(embed(lines.join('\n\n').slice(0, 4000) || 'no triggers set up', 'auto replies'), ctx.user)] });
+      await ctx.reply({ embeds: [withAuthor(embed(lines.join('\n\n').slice(0, 4000) || 'No triggers set up', 'Auto replies'), ctx.user)] });
     },
   },
 ];
