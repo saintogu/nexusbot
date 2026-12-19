@@ -17,8 +17,9 @@ BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo main)"
 log() { echo "[autoupdate $(date '+%H:%M:%S')] $*"; }
 
 check_once() {
-  if ! git fetch --quiet origin "$BRANCH" 2>/tmp/nexusbot-fetch.err; then
-    log "can't reach GitHub: $(head -c 200 /tmp/nexusbot-fetch.err)"
+  local err
+  if ! err="$(git fetch --quiet origin "$BRANCH" 2>&1)"; then
+    log "can't reach GitHub: ${err:0:200}"
     return
   fi
   local local_sha remote_sha
