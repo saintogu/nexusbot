@@ -1,0 +1,49 @@
+{
+  "botName": "nexusbot",
+  "projectName": "Nexus",
+
+  "autoRespond": {
+    "enabled": true,
+    "channels": [],
+    "ignoreRoles": [],
+    "cooldownSeconds": 20,
+    "replyToBots": false
+  },
+
+  "ai": {
+    "enabled": true,
+    "model": "claude-opus-5-5",
+    "effort": "low",
+    "maxDailyCalls": 500,
+    "onlyIfLooksLikeQuestion": true,
+    "contextMessages": 6
+  },
+
+  "triggers": [
+    {
+      "name": "install",
+      "all": ["install"],
+      "any": ["nexus", "it", "this", "the app"],
+      "reply": "**How to install Nexus:**\n1. Download the latest release from the #downloads channel\n2. Run the installer and follow the steps\n3. Still stuck? Ask in #support with your OS + error message."
+    },
+    {
+      "name": "logs",
+      "all": ["logs"],
+      "any": ["where", "how", "send", "get", "find"],
+      "reply": "**Getting your logs:** Open Nexus → Settings → scroll down to **Send Debug Report…** → **Copy Logs**. Paste them in #support along with your device and Nexus version."
+    },
+    {
+      "name": "crash",
+      "all": ["crash"],
+      "any": ["nexus", "keeps", "on start", "launch", "opening"],
+      "reply": "Sorry it's crashing! Please send your logs (Settings → Send Debug Report… → Copy Logs) plus your device + Nexus version in #support."
+    }
+  ],
+
+  "moderation": {
+    "logChannelId": "",
+    "blockedWords": [],
+    "blockInvites": true,
+    "antiSpam": { "enabled": true, "maxMessages": 6, "perSeconds": 8, "timeoutMinutes": 5 }
+  }
+}
