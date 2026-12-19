@@ -107,18 +107,19 @@ pm2 save
 
 # Start on boot
 if [ "$TERMUX" = 1 ]; then
-  # Needs the Termux:Boot app (F-Droid). Open it once after installing so Android lets it run.
-  mkdir -p "$HOME/.termux/boot"
-  cat > "$HOME/.termux/boot/start-${APP_NAME}" <<BOOT
-#!/data/data/com.termux/files/usr/bin/sh
-termux-wake-lock
-pm2 resurrect
-BOOT
-  chmod +x "$HOME/.termux/boot/start-${APP_NAME}"
   # Stop Android from pausing Termux while the screen is off
   command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock || true
-  ok "Wake lock on. Install the Termux:Boot app to auto-start after the phone restarts"
-  warn "Also: Android Settings → Apps → Termux → Battery → Unrestricted (or 'Don't optimize')"
+  # Restart the bot whenever Termux is opened (e.g. after the phone reboots)
+  if ! grep -q "# ${APP_NAME}-autostart" "$HOME/.bashrc" 2>/dev/null; then
+    printf '\n# %s-autostart\npm2 describe %s >/dev/null 2>&1 || { termux-wake-lock 2>/dev/null; pm2 resurrect >/dev/null 2>&1 && echo "%s started"; }\n' \
+      "$APP_NAME" "$APP_NAME" "$APP_NAME" >> "$HOME/.bashrc"
+  fi
+  # Optional: with the Termux:Boot app installed, it starts on boot without opening Termux
+  mkdir -p "$HOME/.termux/boot"
+  printf '#!/data/data/com.termux/files/usr/bin/sh\ntermux-wake-lock\npm2 resurrect\n' > "$HOME/.termux/boot/start-${APP_NAME}"
+  chmod +x "$HOME/.termux/boot/start-${APP_NAME}"
+  ok "Wake lock on. After the phone restarts, just open Termux and the bot starts again"
+  warn "Android Settings → Apps → Termux → Battery → Unrestricted, or Android will stop the bot"
 elif command -v systemctl >/dev/null 2>&1; then
   $SUDO env PATH="$PATH" "$(command -v pm2)" startup systemd -u "$(whoami)" --hp "$HOME" >/dev/null \
     && ok "Bot will start automatically after a reboot" \

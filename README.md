@@ -78,7 +78,7 @@ bash setup.sh
 
 ### Running on an Android phone (Termux)
 
-1. Install **Termux** and **Termux:Boot** from **F-Droid** (the Play Store version of Termux is outdated and broken). Open Termux:Boot once.
+1. Install **Termux** from **F-Droid** (the Play Store version is outdated and broken).
 2. In Termux:
    ```bash
    pkg update -y && pkg install -y git
@@ -88,4 +88,8 @@ bash setup.sh
    ```
 3. Android Settings → Apps → Termux → Battery → **Unrestricted**. Otherwise Android kills the bot when the screen is off.
 
-`setup.sh` detects Termux, installs Node with `pkg`, turns on a wake lock, and adds a Termux:Boot script so the bot starts again after the phone restarts. Keep the phone charging and on Wi-Fi.
+`setup.sh` detects Termux, installs Node with `pkg`, turns on a wake lock, and starts the bot with pm2. You can close the Termux window; the bot keeps running while the "Termux" notification is showing.
+
+**After the phone restarts:** just open Termux and the bot starts again by itself. (Optional: install the **Termux:Boot** app from F-Droid, and the bot will start on boot without opening Termux.)
+
+Keep the phone charging and on Wi-Fi.
