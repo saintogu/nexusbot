@@ -9,7 +9,7 @@ Every message goes through two steps:
 1. **Keyword triggers** (free and instant), set in `config.json` → `triggers`.
    A trigger fires when the message has **all** the words in `all` and **at least one** of the words in `any`.
    Example: `"how do I install nexus"` has `install` and `nexus`, so the bot posts the install reply.
-2. **AI fallback (Claude).** If no trigger matched and the message looks like a question, Claude reads it plus the last few messages and decides whether the person needs help. It replies **only** when it can answer from `knowledge.md`, so normal chat gets no reply.
+2. **AI fallback (Gemini by default, free).** If no trigger matched and the message looks like a question, the AI reads it plus the last few messages and decides whether the person needs help. It replies **only** when it can answer from `knowledge.md`, so normal chat gets no reply.
 
 👉 **Put your real FAQ, install steps and links in `knowledge.md`.** The AI only answers from that file.
 
@@ -36,11 +36,11 @@ Every message goes through two steps:
    - Under **Privileged Gateway Intents**, turn on **Message Content Intent** and **Server Members Intent**. Without these the bot can't read chat.
 2. **Invite it:** OAuth2 → URL Generator → scopes `bot` + `applications.commands` → permissions: Send Messages, Read Message History, Manage Messages, Kick Members, Ban Members, Moderate Members, Manage Channels. Open the URL and add it to your server.
    - Drag the bot's role **above** the roles it should moderate.
-3. **Get a Claude API key:** https://console.anthropic.com → API Keys.
+3. **Get a free AI key (optional):** https://aistudio.google.com/apikey → Create API key. (Or use Groq, OpenRouter or OpenAI: set `ai.provider` and `ai.model` in `config.json`.)
 4. **Install and configure** (needs Node.js 18+):
    ```bash
    npm install
-   cp .env.example .env    # then fill in DISCORD_TOKEN, CLIENT_ID, GUILD_ID, ANTHROPIC_API_KEY
+   cp .env.example .env    # then fill in DISCORD_TOKEN, CLIENT_ID, GUILD_ID, AI_API_KEY
    npm run deploy          # register slash commands
    npm start
    ```
@@ -51,6 +51,7 @@ Every message goes through two steps:
 - `autoRespond.ignoreRoles`: role IDs to never auto-reply to (for example staff).
 - `autoRespond.cooldownSeconds`: per-user cooldown between auto-replies.
 - `ai.enabled`: set to `false` to use keyword triggers only.
+- `ai.provider`: `gemini` (default), `groq`, `openrouter` or `openai`. `ai.model`: leave empty for Gemini (uses `gemini-flash-latest`); required for the others.
 - `ai.maxDailyCalls`: cap on AI calls per day, to control cost.
 - `ai.onlyIfLooksLikeQuestion`: only ask the AI about messages with `?` or help words like "how", "error", "not working". This saves a lot of calls.
 - `moderation.blockedWords`, `blockInvites`, `antiSpam`, `logChannelId`.

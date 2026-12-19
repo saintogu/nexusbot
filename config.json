@@ -12,8 +12,8 @@
 
   "ai": {
     "enabled": true,
-    "model": "claude-opus-5-5",
-    "effort": "low",
+    "provider": "gemini",
+    "model": "",
     "maxDailyCalls": 500,
     "onlyIfLooksLikeQuestion": true,
     "contextMessages": 6
