@@ -1,7 +1,6 @@
 {
   "botName": "nexusbot",
-  "projectName": "Nexus",
-
+  "projectName": "NexusWorks",
   "autoRespond": {
     "enabled": true,
     "channels": [],
@@ -9,7 +8,6 @@
     "cooldownSeconds": 20,
     "replyToBots": false
   },
-
   "ai": {
     "enabled": true,
     "provider": "gemini",
@@ -19,32 +17,126 @@
     "contextMessages": 6,
     "unknownReply": "Good question! I'm not sure about that one. A helper or mod will get back to you soon 🙏"
   },
-
   "triggers": [
     {
       "name": "install",
-      "all": ["install"],
-      "any": ["nexus", "it", "this", "the app"],
-      "reply": "**How to install Nexus:**\n1. Download the latest release from the #downloads channel\n2. Run the installer and follow the steps\n3. Still stuck? Ask in #support with your OS + error message."
+      "all": [
+        "install"
+      ],
+      "any": [
+        "nexus",
+        "nexusworks",
+        "it",
+        "this",
+        "app",
+        "apk",
+        "ipa",
+        "android",
+        "iphone",
+        "ipad",
+        "windows",
+        "pc"
+      ],
+      "reply": "**How to install NexusWorks** (free) → https://nexusrubi.github.io/NexusWrks/#download\n📱 **Android:** download the APK, open it, allow installing unknown apps, tap Install.\n🍎 **iPhone/iPad:** download the IPA and install it with AltStore or Sideloadly, then trust your Apple ID in Settings → General → VPN & Device Management.\n💻 **Windows:** download the .exe and double-click it (SmartScreen → More info → Run anyway)."
     },
     {
-      "name": "logs",
-      "all": ["logs"],
-      "any": ["where", "how", "send", "get", "find"],
-      "reply": "**Getting your logs:** Open Nexus → Settings → scroll down to **Send Debug Report…** → **Copy Logs**. Paste them in #support along with your device and Nexus version."
+      "name": "download",
+      "all": [
+        "download"
+      ],
+      "any": [
+        "where",
+        "how",
+        "link",
+        "nexus",
+        "nexusworks",
+        "app",
+        "apk",
+        "ipa"
+      ],
+      "reply": "You can download NexusWorks for free here: https://nexusrubi.github.io/NexusWrks/#download (Android APK, iPhone/iPad IPA, Windows .exe)."
+    },
+    {
+      "name": "export-roblox",
+      "all": [
+        "export"
+      ],
+      "any": [
+        "roblox",
+        "rbxm",
+        "studio"
+      ],
+      "reply": "**Export to Roblox:** File → Export to Roblox saves an .rbxm. In Roblox Studio, use **Insert from File** to bring it in. You can also use File → Export glTF (.glb) and Roblox Studio's Import 3D. Tip: Tools → Roblox Check checks your build first."
+    },
+    {
+      "name": "export",
+      "all": [
+        "export"
+      ],
+      "any": [
+        "model",
+        "glb",
+        "gltf",
+        "obj",
+        "blender",
+        "file",
+        "files",
+        "where",
+        "how"
+      ],
+      "reply": "**Exporting a model:** File → Export glTF (.glb) (with textures, works in Blender, Roblox Studio Import 3D, Sketchfab and game engines). OBJ export is available too.\n📂 Exports go to: **Android** → Downloads/NexusWorks · **iPhone/iPad** → Save to Files (also Files → On My iPhone → NexusWorks) · **Windows** → Documents."
+    },
+    {
+      "name": "update",
+      "all": [
+        "update"
+      ],
+      "any": [
+        "how",
+        "nexus",
+        "nexusworks",
+        "app",
+        "version",
+        "new"
+      ],
+      "reply": "**Updating NexusWorks:** download the new file from https://nexusrubi.github.io/NexusWrks/#download and install it the same way.\n📱 Android: tap Install (if it refuses, uninstall the old app first, but **export your scenes first**).\n🍎 iPhone: open the new IPA in AltStore/Sideloadly again.\n💻 Windows: use the new .exe instead of the old one. Scenes stay in Documents."
+    },
+    {
+      "name": "smartscreen",
+      "any": [
+        "smartscreen",
+        "unrecognized",
+        "unrecognised"
+      ],
+      "reply": "That's Windows SmartScreen. NexusWorks isn't code-signed yet (it's built automatically by GitHub from the source). Click **More info → Run anyway**."
     },
     {
       "name": "crash",
-      "all": ["crash"],
-      "any": ["nexus", "keeps", "on start", "launch", "opening"],
-      "reply": "Sorry it's crashing! Please send your logs (Settings → Send Debug Report… → Copy Logs) plus your device + Nexus version in #support."
+      "any": [
+        "crash",
+        "crashes",
+        "crashing",
+        "crashed"
+      ],
+      "reply": "Sorry it's crashing! In NexusWorks go to **Help → Copy Crash Report** and paste it here with your device, OS version and NexusWorks version (shown on the start screen)."
+    },
+    {
+      "name": "multiplayer",
+      "any": [
+        "multiplayer"
+      ],
+      "reply": "**Multiplayer:** tap the people button in the top bar (or Multiplayer on the start screen) → **Host a game** and share the 6-letter code. Friends tap **Join a friend** and enter it. A Discord account is only needed for the Discord login."
     }
   ],
-
   "moderation": {
     "logChannelId": "",
     "blockedWords": [],
     "blockInvites": true,
-    "antiSpam": { "enabled": true, "maxMessages": 6, "perSeconds": 8, "timeoutMinutes": 5 }
+    "antiSpam": {
+      "enabled": true,
+      "maxMessages": 6,
+      "perSeconds": 8,
+      "timeoutMinutes": 5
+    }
   }
 }
