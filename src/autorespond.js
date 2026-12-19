@@ -23,10 +23,15 @@ function matchTrigger(text) {
 }
 
 const HELP_HINTS = ['how', 'where', 'why', 'what', 'help', "can't", 'cant', 'cannot', "doesn't", 'doesnt',
-  "won't", 'wont', 'not working', 'error', 'issue', 'problem', 'stuck', 'broken', 'fix', 'crash', 'bug'];
+  "won't", 'wont', 'not working', 'error', 'issue', 'problem', 'stuck', 'broken', 'fix', 'crash', 'bug',
+  'possible', 'tutorial', 'wondering', 'need', 'idk', 'confused', 'explain', 'anyone know', 'is there',
+  'how to', 'way to', 'able to', 'supposed to'];
+
+// Messages that start like a question even without a "?" ("can i build a car in nexus")
+const QUESTION_START = /^(?:hey|hi|yo|so|um+|uh+|ok|okay|guys|bro|pls|please|,|\s)*\b(can|could|does|do|did|is|are|was|were|will|would|should|shall|which|who|whom|whose|when|has|have|any|anyone|anybody|someone|somebody|tell me|show me)\b/i;
 
 function looksLikeQuestion(text) {
-  return text.includes('?') || HELP_HINTS.some((w) => hasWord(text, w));
+  return text.includes('?') || QUESTION_START.test(text.trim()) || HELP_HINTS.some((w) => hasWord(text, w));
 }
 
 async function handleAutoRespond(message) {
@@ -61,6 +66,13 @@ async function handleAutoRespond(message) {
   if (trigger) {
     cooldowns.set(message.author.id, Date.now());
     return reply(message, trigger.reply);
+  }
+
+  // A message that mentions the project but doesn't look like a question: let the AI decide
+  if (aiReady && aboutProject && !isQuestion) {
+    const answer = await ask({ noFallback: true });
+    if (answer) return send(message, answer);
+    return;
   }
 
   if (triedDirect) {
