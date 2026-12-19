@@ -1,5 +1,5 @@
 const { config } = require('./config');
-const { embed } = require('./ui');
+const { embed, v2 } = require('./ui');
 
 /** Posts a purple log embed to moderation.logChannelId (if set). */
 async function modLog(guild, { action, target, moderator, reason }) {
@@ -14,7 +14,7 @@ async function modLog(guild, { action, target, moderator, reason }) {
       { name: 'Reason', value: reason || 'N/A' },
     )
     .setTimestamp();
-  await channel.send({ embeds: [e], allowedMentions: { parse: [] } }).catch(() => {});
+  await channel.send(v2({ embeds: [e], allowedMentions: { parse: [] } })).catch(() => {});
 }
 
 module.exports = { modLog };

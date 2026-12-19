@@ -15,7 +15,7 @@ const store = require('./store');
 const { modLog } = require('./modlog');
 const { config } = require('./config');
 const { getHelpReply } = require('./ai');
-const { embed, tagged, sentence, withAuthor, permName, formatDuration, parseDuration } = require('./ui');
+const { v2, embed, tagged, sentence, withAuthor, permName, formatDuration, parseDuration } = require('./ui');
 const { ArgError } = require('./args');
 
 const MAX_TIMEOUT = 28 * 864e5;
@@ -88,17 +88,17 @@ async function purgeAll(ctx) {
   }).catch(() => null);
 
   if (!click) {
-    return msg.edit({ embeds: [tagged(ctx.user, 'timed out, nothing was deleted', 'warn')], components: [] }).catch(() => {});
+    return msg.edit(v2({ embeds: [tagged(ctx.user, 'timed out, nothing was deleted', 'warn')] })).catch(() => {});
   }
   if (click.customId === 'purgeall:no') {
-    return click.update({ embeds: [tagged(ctx.user, 'cancelled, nothing was deleted', 'warn')], components: [] });
+    return click.update(v2({ embeds: [tagged(ctx.user, 'cancelled, nothing was deleted', 'warn')] }));
   }
 
-  await click.update({ embeds: [tagged(ctx.user, 'clearing the channel...')], components: [] });
+  await click.update(v2({ embeds: [tagged(ctx.user, 'clearing the channel...')] }));
   const fresh = await channel.clone({ reason: `purge all by ${ctx.user.username}` });
   await fresh.setPosition(channel.position).catch(() => {});
   await channel.delete(`purge all by ${ctx.user.username}`);
-  await fresh.send({ embeds: [tagged(ctx.user, 'cleared this channel', 'approve')], allowedMentions: { parse: [] } });
+  await fresh.send(v2({ embeds: [tagged(ctx.user, 'cleared this channel', 'approve')] }));
   modLog(ctx.guild, { action: `purge all in #${fresh.name}`, moderator: ctx.user });
 }
 
@@ -218,7 +218,7 @@ const commands = [
       if (a.user.member) canActOn(ctx, a.user.member, 'warn');
       const count = store.addWarning(ctx.guild.id, a.user.user.id, ctx.user.id, a.reason);
       await ctx.ok(`warned ${who(a.user.user)} for ${a.reason}, that's warning \`${count}\``);
-      a.user.user.send({ embeds: [embed(`you got a warning in **${ctx.guild.name}** for ${a.reason}`)] }).catch(() => {});
+      a.user.user.send(v2({ embeds: [embed(`You got a warning in **${ctx.guild.name}** for ${a.reason}`)] })).catch(() => {});
       modLog(ctx.guild, { action: `warn #${count}`, target: a.user.user, moderator: ctx.user, reason: a.reason });
     },
   },
@@ -275,9 +275,9 @@ const commands = [
       if (ctx.isSlash) await ctx.interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const { deleted, tooOld } = await deleteRecent(ctx.channel, n);
       const text = `deleted ${deleted} message${deleted === 1 ? '' : 's'}` + (tooOld ? '\nsome were older than 2 weeks, so i skipped those' : '');
-      if (ctx.isSlash) await ctx.interaction.editReply({ embeds: [tagged(ctx.user, text, 'approve')] });
+      if (ctx.isSlash) await ctx.interaction.editReply(v2({ embeds: [tagged(ctx.user, text, 'approve')] }));
       else {
-        const note = await ctx.channel.send({ embeds: [tagged(ctx.user, text, 'approve')], allowedMentions: { parse: [] } });
+        const note = await ctx.channel.send(v2({ embeds: [tagged(ctx.user, text, 'approve')] }));
         setTimeout(() => note.delete().catch(() => {}), 4000);
       }
       modLog(ctx.guild, { action: `purge ${deleted} in #${ctx.channel.name}`, moderator: ctx.user });
@@ -422,7 +422,7 @@ const commands = [
       if (ctx.isSlash) await ctx.interaction.deferReply();
       const answer = await getHelpReply(`${ctx.user.username}: ${a.question}`, [], { direct: true, noFallback: true });
       const text = answer || "i'm not sure about that one. a helper or mod will get back to you";
-      const payload = { embeds: [tagged(ctx.user, text)], allowedMentions: { parse: [] } };
+      const payload = v2({ embeds: [tagged(ctx.user, text)] });
       return ctx.isSlash ? ctx.interaction.editReply(payload) : ctx.reply(payload);
     },
   },
@@ -434,7 +434,7 @@ const commands = [
     async run(ctx, a) {
       const ch = a.channel || ctx.channel;
       await ch.send({ content: a.message, allowedMentions: { parse: [] } });
-      if (ctx.isSlash) await ctx.interaction.reply({ embeds: [tagged(ctx.user, `sent in ${ch}`, 'approve')], flags: MessageFlags.Ephemeral });
+      if (ctx.isSlash) await ctx.interaction.reply(v2({ embeds: [tagged(ctx.user, `sent in ${ch}`, 'approve')], flags: MessageFlags.Ephemeral }));
       else ctx.message.delete().catch(() => {});
     },
   },
