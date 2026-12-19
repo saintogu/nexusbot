@@ -12,6 +12,12 @@
     "enabled": true,
     "provider": "gemini",
     "model": "",
+    "reasoningEffort": "low",
+    "alwaysAnswerKeywords": [
+      "nexus",
+      "nexusworks",
+      "nexuswrks"
+    ],
     "maxDailyCalls": 500,
     "onlyIfLooksLikeQuestion": true,
     "contextMessages": 6,

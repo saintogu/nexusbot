@@ -6,6 +6,7 @@ A community Discord bot with **mod commands**, **AutoMod**, and **AI auto-respon
 
 Every message goes through two steps:
 
+0. **Questions about the project** (they contain a word from `ai.alwaysAnswerKeywords`, e.g. "nexus"): when an AI key is set, the AI answers them using `knowledge.md` as its source and reasons through the answer.
 1. **Keyword triggers** (free and instant), set in `config.json` → `triggers`.
    A trigger fires when the message has **all** the words in `all` and **at least one** of the words in `any`.
    Example: `"how do I install nexus"` has `install` and `nexus`, so the bot posts the install reply.
@@ -52,6 +53,8 @@ Every message goes through two steps:
 - `autoRespond.cooldownSeconds`: per-user cooldown between auto-replies.
 - `ai.enabled`: set to `false` to use keyword triggers only.
 - `ai.provider`: `gemini` (default), `groq`, `openrouter` or `openai`. `ai.model`: leave empty for Gemini (uses `gemini-flash-latest`); required for the others.
+- `ai.alwaysAnswerKeywords`: a question that contains one of these words (default: nexus, nexusworks) always goes to the AI first, which answers from `knowledge.md` and reasons it through. Keyword triggers are the backup.
+- `ai.reasoningEffort`: how much the AI "thinks" before answering: `low`, `medium` or `high` (`""` turns it off). If the model doesn't support it, the bot retries without it.
 - `ai.unknownReply`: what the bot says when someone needs help but `knowledge.md` doesn't have the answer. Set to `""` to stay quiet instead.
 - `ai.maxDailyCalls`: cap on AI calls per day, to control cost.
 - `ai.onlyIfLooksLikeQuestion`: only ask the AI about messages with `?` or help words like "how", "error", "not working". This saves a lot of calls.

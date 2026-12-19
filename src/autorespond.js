@@ -42,31 +42,54 @@ async function handleAutoRespond(message) {
   const last = cooldowns.get(message.author.id) || 0;
   if (Date.now() - last < ar.cooldownSeconds * 1000) return;
 
-  // 1) keyword triggers
+  const aiReady = config.ai.enabled && Boolean(process.env.AI_API_KEY);
+  const isQuestion = looksLikeQuestion(text);
+  const aboutProject = (config.ai.alwaysAnswerKeywords || []).some((w) => hasWord(text, w));
+  const ask = async (opts) => getHelpReply(`${message.author.username}: ${text.slice(0, 1500)}`, await recentChat(message), opts);
+
+  // 1) A question that mentions the project ("nexus"): the AI answers it with the knowledge base + reasoning
+  let triedDirect = false;
+  if (aiReady && aboutProject && isQuestion) {
+    triedDirect = true;
+    await message.channel.sendTyping().catch(() => {});
+    const answer = await ask({ direct: true, noFallback: true });
+    if (answer) return send(message, answer);
+  }
+
+  // 2) keyword triggers (instant, free; also the backup when the AI is off or fails)
   const trigger = matchTrigger(text);
   if (trigger) {
     cooldowns.set(message.author.id, Date.now());
     return reply(message, trigger.reply);
   }
 
-  // 2) AI help detection
-  if (!config.ai.enabled) return;
-  if (config.ai.onlyIfLooksLikeQuestion && !looksLikeQuestion(text)) return;
+  if (triedDirect) {
+    // The AI couldn't answer a question about the project and no trigger matched
+    if (config.ai.unknownReply) return send(message, config.ai.unknownReply);
+    return;
+  }
 
+  // 3) Other messages: the AI decides if someone needs help
+  if (!aiReady) return;
+  if (config.ai.onlyIfLooksLikeQuestion && !isQuestion) return;
+  const answer = await ask({});
+  if (answer) {
+    await message.channel.sendTyping().catch(() => {});
+    await new Promise((r) => setTimeout(r, Math.min(3000, 500 + answer.length * 15))); // short "typing…" before replying
+    return send(message, answer);
+  }
+}
+
+async function recentChat(message) {
   const history = await message.channel.messages
     .fetch({ limit: config.ai.contextMessages + 1, before: message.id })
     .catch(() => null);
-  const context = history
-    ? [...history.values()].reverse().map((m) => `${m.author.username}: ${m.content.slice(0, 300)}`)
-    : [];
+  return history ? [...history.values()].reverse().map((m) => `${m.author.username}: ${m.content.slice(0, 300)}`) : [];
+}
 
-  const answer = await getHelpReply(`${message.author.username}: ${text.slice(0, 1500)}`, context);
-  if (answer) {
-    cooldowns.set(message.author.id, Date.now());
-    await message.channel.sendTyping().catch(() => {});
-    await new Promise((r) => setTimeout(r, Math.min(3000, 500 + answer.length * 15))); // short "typing…" before replying
-    return reply(message, answer);
-  }
+function send(message, content) {
+  cooldowns.set(message.author.id, Date.now());
+  return reply(message, content);
 }
 
 function reply(message, content) {
