@@ -1,0 +1,47 @@
+// Shared look for every command reply: purple embeds, plain lowercase text, no emoji.
+const { EmbedBuilder, PermissionsBitField } = require('discord.js');
+const { config } = require('./config');
+
+function color() {
+  const c = String(config.embedColor || '#8b5cf6').replace('#', '');
+  return parseInt(c, 16) || 0x8b5cf6;
+}
+
+/** A purple embed. `desc` is the main text, `title` is optional. */
+function embed(desc, title) {
+  const e = new EmbedBuilder().setColor(color());
+  if (title) e.setTitle(title);
+  if (desc) e.setDescription(desc);
+  return e;
+}
+
+/** "BanMembers" -> "ban members" */
+function permName(flag) {
+  const names = new PermissionsBitField(flag).toArray();
+  return names.map((n) => n.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()).join(', ');
+}
+
+const UNITS = { s: 1e3, m: 6e4, h: 36e5, d: 864e5, w: 6048e5 };
+
+/** "10m", "2h", "1d", "30s", "1w" -> milliseconds, or null */
+function parseDuration(str) {
+  const m = /^(\d+)\s*(s|sec|secs|seconds?|m|min|mins|minutes?|h|hr|hrs|hours?|d|days?|w|wk|wks|weeks?)$/i.exec(String(str || '').trim());
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (!n) return null;
+  return n * UNITS[m[2][0].toLowerCase()];
+}
+
+/** milliseconds -> "10 minutes" */
+function formatDuration(ms) {
+  const parts = [['week', 6048e5], ['day', 864e5], ['hour', 36e5], ['minute', 6e4], ['second', 1e3]];
+  for (const [name, size] of parts) {
+    if (ms >= size && ms % size === 0) {
+      const n = ms / size;
+      return `${n} ${name}${n === 1 ? '' : 's'}`;
+    }
+  }
+  return `${Math.round(ms / 1000)} seconds`;
+}
+
+module.exports = { embed, color, permName, parseDuration, formatDuration };

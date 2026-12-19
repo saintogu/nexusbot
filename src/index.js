@@ -1,6 +1,7 @@
-const { Client, GatewayIntentBits, Partials, Events, Collection } = require('discord.js');
+const { Client, GatewayIntentBits, Partials, Events } = require('discord.js');
 require('./config');
-const { commands } = require('./commands');
+const { slashData } = require('./commands');
+const { handlePrefix, handleSlash } = require('./runner');
 const { handleAutoMod } = require('./automod');
 const { handleAutoRespond } = require('./autorespond');
 
@@ -19,15 +20,13 @@ const client = new Client({
   partials: [Partials.Channel],
 });
 
-const byName = new Collection(commands.map((c) => [c.data.name, c]));
-
 client.once(Events.ClientReady, async (c) => {
   console.log(`✅ Logged in as ${c.user.tag}`);
 
   // Register slash commands on startup, so hosts without a shell (bot-hosting.net etc.) need no extra step.
   // Set AUTO_DEPLOY_COMMANDS=false in .env to turn this off.
   if (process.env.AUTO_DEPLOY_COMMANDS === 'false') return;
-  const body = commands.map((cmd) => cmd.data.toJSON());
+  const body = slashData();
   const guildId = process.env.GUILD_ID;
   try {
     if (guildId) {
@@ -46,24 +45,16 @@ client.once(Events.ClientReady, async (c) => {
 client.on(Events.Error, (err) => console.error('Discord client error:', err.message));
 
 client.on(Events.InteractionCreate, async (interaction) => {
-  if (!interaction.isChatInputCommand()) return;
-  const cmd = byName.get(interaction.commandName);
-  if (!cmd) return;
-  try {
-    await cmd.run(interaction);
-  } catch (err) {
-    console.error(`/${interaction.commandName} failed:`, err);
-    const msg = { content: `Something went wrong: ${err.message}`, ephemeral: true };
-    if (interaction.deferred || interaction.replied) interaction.followUp(msg).catch(() => {});
-    else interaction.reply(msg).catch(() => {});
-  }
+  if (interaction.isChatInputCommand()) await handleSlash(interaction);
 });
 
 client.on(Events.MessageCreate, async (message) => {
   if (!message.guild || message.author.id === client.user.id) return;
   try {
     const removed = await handleAutoMod(message);
-    if (!removed) await handleAutoRespond(message);
+    if (removed) return;
+    if (await handlePrefix(message)) return;
+    await handleAutoRespond(message);
   } catch (err) {
     console.error('message handler error:', err);
   }

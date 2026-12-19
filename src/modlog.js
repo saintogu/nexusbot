@@ -1,21 +1,20 @@
-const { EmbedBuilder } = require('discord.js');
 const { config } = require('./config');
+const { embed } = require('./ui');
 
-async function modLog(guild, { action, target, moderator, reason, color = 0xf1c40f }) {
+/** Posts a purple log embed to moderation.logChannelId (if set). */
+async function modLog(guild, { action, target, moderator, reason }) {
   const id = config.moderation.logChannelId;
   if (!id) return;
   const channel = guild.channels.cache.get(id) || (await guild.channels.fetch(id).catch(() => null));
   if (!channel?.isTextBased()) return;
-  const embed = new EmbedBuilder()
-    .setTitle(action)
-    .setColor(color)
+  const e = embed(null, action.toLowerCase())
     .addFields(
-      { name: 'User', value: target ? `${target} (${target.id})` : 'n/a', inline: true },
-      { name: 'Moderator', value: moderator ? `${moderator}` : 'AutoMod', inline: true },
-      { name: 'Reason', value: reason || 'No reason given' },
+      { name: 'user', value: target ? `${target} (${target.id})` : 'none', inline: true },
+      { name: 'by', value: moderator ? `${moderator}` : 'automod', inline: true },
+      { name: 'reason', value: reason || 'no reason given' },
     )
     .setTimestamp();
-  await channel.send({ embeds: [embed] }).catch(() => {});
+  await channel.send({ embeds: [e], allowedMentions: { parse: [] } }).catch(() => {});
 }
 
 module.exports = { modLog };
