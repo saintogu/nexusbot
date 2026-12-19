@@ -1,9 +1,9 @@
 // Runs commands from both prefix messages (",ban @tom") and slash commands (/ban).
 const { DiscordAPIError, MessageFlags } = require('discord.js');
 const { config } = require('./config');
-const { findCommand, usageOf } = require('./commands');
+const { findCommand, usageEmbed } = require('./commands');
 const { parsePrefix, parseSlash, UsageError, ArgError } = require('./args');
-const { embed, permName } = require('./ui');
+const { tagged, permName } = require('./ui');
 
 /** The same message as plain text, for channels where the bot can't post embeds. */
 function asText(payload) {
@@ -17,20 +17,17 @@ function asText(payload) {
   return { content: parts.join('\n').slice(0, 2000) || '...', allowedMentions: payload.allowedMentions, components: payload.components };
 }
 
-function errorEmbed(err, cmd, prefix) {
-  if (err instanceof UsageError) {
-    const e = embed('```' + usageOf(cmd, prefix) + '```', 'invalid usage');
-    if (cmd.example) e.addFields({ name: 'example', value: '```' + prefix + cmd.example + '```' });
-    return e.setFooter({ text: '<> means you have to fill it in, [] means you can leave it out' });
-  }
-  if (err instanceof ArgError) return embed(err.message);
+function errorEmbed(err, cmd, prefix, ctx) {
+  if (err instanceof UsageError) return usageEmbed(ctx, cmd, prefix);
+  const say = (text) => tagged(ctx.user, text);
+  if (err instanceof ArgError) return say(err.message);
   if (err instanceof DiscordAPIError) {
-    if (err.code === 50013) return embed("i don't have permission to do that. check my role is high enough and has the right permissions");
-    if (err.code === 10007 || err.code === 10013) return embed("couldn't find that user");
-    if (err.code === 50007) return embed("couldn't dm them, they probably have dms off");
+    if (err.code === 50013) return say("i don't have permission to do that, check my role is high enough and has the right permissions");
+    if (err.code === 10007 || err.code === 10013) return say("couldn't find that user");
+    if (err.code === 50007) return say("couldn't dm them, they probably have dms off");
   }
   console.error(`[command] ${cmd.name} failed:`, err);
-  return embed('something went wrong running that, try again in a bit');
+  return say('something went wrong running that, try again in a bit');
 }
 
 /** Prefix commands. Returns true if the message was a command (so nothing else should handle it). */
@@ -52,6 +49,7 @@ async function handlePrefix(message) {
     user: message.author,
     message,
     isSlash: false,
+    ok(text) { return this.reply({ embeds: [tagged(message.author, text)] }); },
     async reply(payload) {
       const body = { allowedMentions: { repliedUser: false, parse: [] }, ...payload };
       try {
@@ -74,7 +72,7 @@ async function handlePrefix(message) {
     const args = await parsePrefix(ctx, cmd.args, tokens);
     await cmd.run(ctx, args);
   } catch (err) {
-    await ctx.reply({ embeds: [errorEmbed(err, cmd, prefix)] }).catch((e) => {
+    await ctx.reply({ embeds: [errorEmbed(err, cmd, prefix, ctx)] }).catch((e) => {
       console.error(`[command] couldn't reply in #${message.channel.name}:`, e.code || '', e.message);
     });
   }
@@ -94,6 +92,7 @@ async function handleSlash(interaction) {
     user: interaction.user,
     interaction,
     isSlash: true,
+    ok(text) { return this.reply({ embeds: [tagged(interaction.user, text)] }); },
     async reply(payload) {
       const body = { allowedMentions: { parse: [] }, ...payload };
       if (interaction.deferred || interaction.replied) return interaction.editReply(body);
@@ -109,7 +108,7 @@ async function handleSlash(interaction) {
     const args = await parseSlash(ctx, cmd.args, interaction);
     await cmd.run(ctx, args);
   } catch (err) {
-    const body = { embeds: [errorEmbed(err, cmd, '/')] };
+    const body = { embeds: [errorEmbed(err, cmd, '/', ctx)] };
     if (interaction.deferred || interaction.replied) await interaction.editReply(body).catch(() => {});
     else await interaction.reply({ ...body, flags: MessageFlags.Ephemeral }).catch(() => {});
   }
