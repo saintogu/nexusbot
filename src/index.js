@@ -4,6 +4,7 @@ const { slashData } = require('./commands');
 const { handlePrefix, handleSlash } = require('./runner');
 const { handleAutoMod } = require('./automod');
 const { handleAutoRespond } = require('./autorespond');
+const failover = require('./failover');
 
 if (!process.env.DISCORD_TOKEN) {
   console.error('Missing DISCORD_TOKEN in .env');
@@ -21,7 +22,9 @@ const client = new Client({
 });
 
 client.once(Events.ClientReady, async (c) => {
-  console.log(`✅ Logged in as ${c.user.tag}`);
+  console.log(`✅ Logged in as ${c.user.tag} (${failover.role})`);
+  if (failover.role === 'main') failover.startHeartbeat(c).catch((err) => console.error('[failover]', err.message));
+  else return; // backup: main already registered the slash commands
 
   // Register slash commands on startup, so hosts without a shell (bot-hosting.net etc.) need no extra step.
   // Set AUTO_DEPLOY_COMMANDS=false in .env to turn this off.
@@ -60,10 +63,13 @@ client.on(Events.MessageCreate, async (message) => {
   }
 });
 
-client.login(process.env.DISCORD_TOKEN).catch((err) => {
+const start = () => client.login(process.env.DISCORD_TOKEN).catch((err) => {
   if (err.code === 'TokenInvalid') console.error('❌ Discord rejected DISCORD_TOKEN. Reset it in the Developer Portal (Bot tab) and update .env.');
   else if (String(err.message).includes('disallowed intents'))
     console.error('❌ Turn on "Server Members Intent" and "Message Content Intent" in the Developer Portal → Bot tab, then Save.');
   else console.error('❌ Login failed:', err.message);
   process.exit(1);
 });
+
+if (failover.role === 'backup') failover.runAsBackup(start);
+else start();

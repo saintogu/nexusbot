@@ -155,6 +155,17 @@ No commands needed: the bot registers its slash commands by itself when it start
 
 The panel installs the packages from `package.json` by itself. Renew the server before it expires, or it gets switched off.
 
+## Backup phone (failover)
+
+You can run the bot on a second phone as a backup. It stays offline while the main one runs and
+only takes over if the main one goes quiet for 3 minutes, so there are no double replies.
+
+1. Set it up the normal way (`git clone`, then `bash setup.sh`).
+2. When setup asks "main or backup", type `backup` (or put `BOT_ROLE=backup` in `.env`).
+
+The main bot makes a private `#nexusbot-status` channel and posts a check-in there every 30 seconds
+(it needs Manage Channels for that). Don't delete it. Warnings saved on one phone aren't copied to the other.
+
 ## Auto-update from GitHub
 
 If the bot was installed with `git clone`, `setup.sh` also starts **nexusbot-updater**. Every 2 minutes it checks GitHub, and when `main` has changed it downloads the new code, runs `npm ci` if the packages changed, and restarts the bot. So you can edit files on GitHub (website or app) from any device, and the server picks them up by itself.

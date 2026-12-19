@@ -85,6 +85,7 @@ else
   ask CLIENT_ID         "Discord Application ID" 0 1
   ask GUILD_ID          "Your server ID (Enter to register commands globally)" 0 0
   ask AI_API_KEY "AI API key, e.g. free Gemini key (Enter to skip and use keyword triggers only)" 1 0
+  ask BOT_ROLE   "Is this the main host or a backup? Type main or backup (Enter = main)" 0 0
   chmod 600 .env
   ok ".env saved"
 fi
