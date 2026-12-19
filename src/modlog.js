@@ -7,11 +7,11 @@ async function modLog(guild, { action, target, moderator, reason }) {
   if (!id) return;
   const channel = guild.channels.cache.get(id) || (await guild.channels.fetch(id).catch(() => null));
   if (!channel?.isTextBased()) return;
-  const e = embed(null, action.toLowerCase())
+  const e = embed(null, action.charAt(0).toUpperCase() + action.slice(1))
     .addFields(
-      { name: 'user', value: target ? `${target} (${target.id})` : 'none', inline: true },
-      { name: 'by', value: moderator ? `${moderator}` : 'automod', inline: true },
-      { name: 'reason', value: reason || 'no reason given' },
+      { name: 'User', value: target ? `${target} (${target.id})` : 'N/A', inline: true },
+      { name: 'Moderator', value: moderator ? `${moderator}` : 'automod', inline: true },
+      { name: 'Reason', value: reason || 'N/A' },
     )
     .setTimestamp();
   await channel.send({ embeds: [e], allowedMentions: { parse: [] } }).catch(() => {});

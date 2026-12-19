@@ -19,7 +19,7 @@ function asText(payload) {
 
 function errorEmbed(err, cmd, prefix, ctx) {
   if (err instanceof UsageError) return usageEmbed(ctx, cmd, prefix);
-  const say = (text) => tagged(ctx.user, text);
+  const say = (text) => tagged(ctx.user, text, 'warn');
   if (err instanceof ArgError) return say(err.message);
   if (err instanceof DiscordAPIError) {
     if (err.code === 50013) return say("i don't have permission to do that, check my role is high enough and has the right permissions");
@@ -49,7 +49,8 @@ async function handlePrefix(message) {
     user: message.author,
     message,
     isSlash: false,
-    ok(text) { return this.reply({ embeds: [tagged(message.author, text)] }); },
+    ok(text) { return this.reply({ embeds: [tagged(message.author, text, 'approve')] }); },
+    warn(text) { return this.reply({ embeds: [tagged(message.author, text, 'warn')] }); },
     async reply(payload) {
       const body = { allowedMentions: { repliedUser: false, parse: [] }, ...payload };
       try {
@@ -92,7 +93,8 @@ async function handleSlash(interaction) {
     user: interaction.user,
     interaction,
     isSlash: true,
-    ok(text) { return this.reply({ embeds: [tagged(interaction.user, text)] }); },
+    ok(text) { return this.reply({ embeds: [tagged(interaction.user, text, 'approve')] }); },
+    warn(text) { return this.reply({ embeds: [tagged(interaction.user, text, 'warn')] }); },
     async reply(payload) {
       const body = { allowedMentions: { parse: [] }, ...payload };
       if (interaction.deferred || interaction.replied) return interaction.editReply(body);
