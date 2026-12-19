@@ -1,5 +1,5 @@
 // Shared look for every command reply (styled like the bleed bot):
-// green = done, yellow = warning/error, purple = info. Sentence case, small icon in front.
+// status replies are plain boxes with an icon in front, info pages get the purple bar. Sentence case.
 // Everything is built as an embed first, then v2() turns it into a Components V2 container.
 const {
   EmbedBuilder, PermissionsBitField, MessageFlags,
@@ -20,11 +20,16 @@ function embed(desc, title) {
   return e;
 }
 
-const KINDS = {
-  approve: { color: 0xa4eb78, icon: '\u2705' },
-  warn: { color: 0xffd04f, icon: '\u26a0\ufe0f' },
-  deny: { color: 0xff6464, icon: '\u274c' },
+// Icons used across replies. Swap any of them for a custom emoji in config.json -> "icons",
+// e.g. "prefix": "<:prefix:123456789012345678>" (the bot has to be in the server the emoji is from).
+const ICONS = {
+  approve: '\u2705', warn: '\u26a0\ufe0f', deny: '\u274c',
+  prefix: '\ud83d\udcbb', commands: '\ud83e\udde9', modules: '\ud83d\udce6',
+  home: '\ud83d\uddc2\ufe0f', info: '\ud83d\udcd6', help: '\u2754',
+  moderation: '\ud83d\udee1\ufe0f', other: '\ud83d\udcc1',
 };
+const icon = (name) => (config.icons && config.icons[name]) || ICONS[name] || '';
+const KINDS = { approve: true, warn: true, deny: true };
 
 /** "you can't ban yourself. i tried" -> "You can't ban yourself. I tried" */
 function sentence(text) {
@@ -35,10 +40,8 @@ function sentence(text) {
 
 /** One-line reply that tags the person: "✅ @mod: Banned **tom**". kind = approve | warn | deny | neutral */
 function tagged(user, text, kind = 'neutral') {
-  const k = KINDS[kind];
-  const e = embed(`${k ? `${k.icon} ` : ''}${user}: ${sentence(text)}`);
-  if (k) e.setColor(k.color);
-  return e;
+  // plain box, no colored bar: the icon says how it went
+  return new EmbedBuilder().setDescription(`${KINDS[kind] ? `${icon(kind)} ` : ''}${user}: ${sentence(text)}`);
 }
 
 /** Embed with the person's name and avatar on top (for lists and help pages). */
@@ -78,7 +81,7 @@ function formatDuration(ms) {
 
 // ------------------------------------------------------------------ Components V2
 
-const text = (t) => new TextDisplayBuilder().setContent(t);
+const textBox = (t) => new TextDisplayBuilder().setContent(t);
 const line = () => new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
 
 /** One embed -> one container with a colored bar. */
@@ -97,10 +100,10 @@ function toContainer(e) {
   const icon = d.author?.icon_url || d.thumbnail?.url;
   if (top.length && icon) {
     box.addSectionComponents(new SectionBuilder()
-      .addTextDisplayComponents(...top.map(text))
+      .addTextDisplayComponents(...top.map(textBox))
       .setThumbnailAccessory(new ThumbnailBuilder().setURL(icon)));
   } else if (top.length) {
-    box.addTextDisplayComponents(text(top.join('\n')));
+    box.addTextDisplayComponents(textBox(top.join('\n')));
   }
 
   if (d.fields?.length) {
@@ -110,11 +113,11 @@ function toContainer(e) {
       return short ? `**${name}:** ${f.value}` : `**${name}**\n${f.value}`;
     });
     if (top.length) box.addSeparatorComponents(line());
-    box.addTextDisplayComponents(text(parts.join('\n').slice(0, 3500)));
+    box.addTextDisplayComponents(textBox(parts.join('\n').slice(0, 3500)));
   }
 
   const foot = [d.footer?.text, d.timestamp ? `<t:${Math.floor(Date.parse(d.timestamp) / 1000)}:f>` : null].filter(Boolean);
-  if (foot.length) box.addSeparatorComponents(line()).addTextDisplayComponents(text(`-# ${foot.join('  ·  ')}`));
+  if (foot.length) box.addSeparatorComponents(line()).addTextDisplayComponents(textBox(`-# ${foot.join('  ·  ')}`));
   return box;
 }
 
@@ -136,4 +139,4 @@ function v2(payload) {
   };
 }
 
-module.exports = { v2, embed, tagged, sentence, withAuthor, color, permName, parseDuration, formatDuration };
+module.exports = { v2, icon, textBox, line, embed, tagged, sentence, withAuthor, color, permName, parseDuration, formatDuration };

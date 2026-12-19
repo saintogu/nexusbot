@@ -1,6 +1,6 @@
 const { Client, GatewayIntentBits, Partials, Events } = require('discord.js');
 require('./config');
-const { slashData } = require('./commands');
+const { slashData, handleHelpComponent } = require('./commands');
 const { handlePrefix, handleSlash } = require('./runner');
 const { handleAutoMod } = require('./automod');
 const { handleAutoRespond } = require('./autorespond');
@@ -49,6 +49,7 @@ client.on(Events.Error, (err) => console.error('Discord client error:', err.mess
 
 client.on(Events.InteractionCreate, async (interaction) => {
   if (interaction.isChatInputCommand()) await handleSlash(interaction);
+  else if (interaction.isButton() || interaction.isStringSelectMenu()) await handleHelpComponent(interaction);
 });
 
 client.on(Events.MessageCreate, async (message) => {

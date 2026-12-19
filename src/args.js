@@ -11,7 +11,14 @@
 //   role      a role mention, id, or name (prefix: takes the rest of the message)
 const { parseDuration } = require('./ui');
 
-class UsageError extends Error {}
+class UsageError extends Error {
+  /** arg = the argument's name, missing = true if it wasn't given at all (false = given but not valid) */
+  constructor(arg, missing = false) {
+    super(arg ? `${missing ? 'missing' : 'invalid'} ${arg}` : 'invalid usage');
+    this.arg = arg;
+    this.missing = missing;
+  }
+}
 class ArgError extends Error {}
 
 const USER_RE = /^<@!?(\d{15,25})>$|^(\d{15,25})$/;
@@ -37,22 +44,22 @@ async function parsePrefix(ctx, specs, tokens) {
     switch (spec.type) {
       case 'user':
       case 'member': {
-        if (missing) { if (spec.required) throw new UsageError(); break; }
+        if (missing) { if (spec.required) throw new UsageError(spec.name, true); break; }
         const m = USER_RE.exec(tok);
-        if (!m) throw new UsageError();
+        if (!m) throw new UsageError(spec.name);
         out[spec.name] = await resolveUser(ctx, m[1] || m[2], spec.type === 'member');
         i++;
         break;
       }
       case 'duration': {
         const ms = missing ? null : parseDuration(tok);
-        if (ms) { out[spec.name] = ms; i++; } else if (spec.required) throw new UsageError();
+        if (ms) { out[spec.name] = ms; i++; } else if (spec.required) throw new UsageError(spec.name, true);
         break;
       }
       case 'integer': {
-        if (missing) { if (spec.required) throw new UsageError(); break; }
+        if (missing) { if (spec.required) throw new UsageError(spec.name, true); break; }
         const n = Number(tok);
-        if (!Number.isInteger(n)) throw new UsageError();
+        if (!Number.isInteger(n)) throw new UsageError(spec.name);
         if (spec.min !== undefined && n < spec.min) throw new ArgError(`${spec.name} has to be at least ${spec.min}`);
         if (spec.max !== undefined && n > spec.max) throw new ArgError(`${spec.name} can't be more than ${spec.max}`);
         out[spec.name] = n;
@@ -60,7 +67,7 @@ async function parsePrefix(ctx, specs, tokens) {
         break;
       }
       case 'word': {
-        if (missing) { if (spec.required) throw new UsageError(); break; }
+        if (missing) { if (spec.required) throw new UsageError(spec.name, true); break; }
         out[spec.name] = tok;
         i++;
         break;
@@ -72,12 +79,12 @@ async function parsePrefix(ctx, specs, tokens) {
           if (!ch) throw new ArgError("couldn't find that channel");
           out[spec.name] = ch;
           i++;
-        } else if (spec.required) throw new UsageError();
+        } else if (spec.required) throw new UsageError(spec.name, true);
         break;
       }
       case 'role': {
         const rest = tokens.slice(i).join(' ').trim();
-        if (!rest) { if (spec.required) throw new UsageError(); break; }
+        if (!rest) { if (spec.required) throw new UsageError(spec.name, true); break; }
         const m = ROLE_RE.exec(rest);
         const role = m
           ? ctx.guild.roles.cache.get(m[1] || m[2])
@@ -89,7 +96,7 @@ async function parsePrefix(ctx, specs, tokens) {
       }
       case 'text': {
         const rest = tokens.slice(i).join(' ').trim();
-        if (!rest) { if (spec.required) throw new UsageError(); break; }
+        if (!rest) { if (spec.required) throw new UsageError(spec.name, true); break; }
         out[spec.name] = rest.slice(0, 1000);
         i = tokens.length;
         break;

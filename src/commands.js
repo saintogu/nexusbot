@@ -9,13 +9,14 @@
 //   run(ctx, a)     does the thing. `a` holds the args by name
 const {
   SlashCommandBuilder, PermissionFlagsBits: P, ChannelType,
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, MessageFlags,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, MessageFlags, StringSelectMenuBuilder,
+  ContainerBuilder, SectionBuilder, ThumbnailBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, parseEmoji,
 } = require('discord.js');
 const store = require('./store');
 const { modLog } = require('./modlog');
 const { config } = require('./config');
 const { getHelpReply } = require('./ai');
-const { v2, embed, tagged, sentence, withAuthor, permName, formatDuration, parseDuration } = require('./ui');
+const { v2, icon, textBox, line, embed, tagged, sentence, withAuthor, permName, formatDuration, parseDuration } = require('./ui');
 const { ArgError } = require('./args');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -128,17 +129,44 @@ async function purgeAll(ctx) {
 
 // ------------------------------------------------------------------ help
 
-/** "Command: ban" page: short info, then syntax + example in one code block. */
-function usageEmbed(ctx, cmd, prefix) {
-  const p = prefix ?? (ctx.isSlash ? '/' : config.prefix);
-  const block = [`Syntax: ${usageOf(cmd, p)}`];
-  if (cmd.example) block.push(`Example: ${p}${cmd.example}`);
-  return embed(`${sentence(cmd.short)}\n\`\`\`\n${block.join('\n')}\n\`\`\``, `Command: ${cmd.name}`)
-    .setAuthor({ name: `${ctx.client.user.username.toLowerCase()} help`, iconURL: ctx.client.user.displayAvatarURL?.() });
+const V2 = MessageFlags.IsComponentsV2;
+const emojiOf = (name) => parseEmoji(icon(name)) || undefined;
+const MODULES = [
+  { id: 'moderation', label: 'Moderation' },
+  { id: 'other', label: 'Other' },
+];
+const pfx = (ctx, prefix) => prefix ?? (ctx.isSlash ? '/' : config.prefix);
+
+function helpButton(cmd) {
+  return new ButtonBuilder().setCustomId(`help:cmd:${cmd.name}`).setLabel('Help')
+    .setStyle(ButtonStyle.Secondary).setEmoji(emojiOf('help'));
 }
 
-/** Full page for ",help ban": description + aliases / parameters / information side by side. */
+/**
+ * Wrong usage, e.g. ",mute" on its own:
+ *   ⚠️ @you: You need to provide `user`.
+ *   Usage `,mute (user) [time] [reason]`
+ *   Example: `,mute @tom 1h spamming`
+ *   ───────
+ *   [ ❔ Help ]
+ */
+function usageCard(ctx, cmd, prefix, err) {
+  const p = pfx(ctx, prefix);
+  const why = !err?.arg ? "That's not how this command works."
+    : err.missing ? `You need to provide \`${err.arg}\`.`
+    : `That's not a valid \`${err.arg}\`.`;
+  const lines = [`${icon('warn')} ${ctx.user}: ${why}`, `Usage \`${usageOf(cmd, p)}\``];
+  if (cmd.example) lines.push(`Example: \`${p}${cmd.example}\``);
+  const box = new ContainerBuilder()
+    .addTextDisplayComponents(textBox(lines.join('\n')))
+    .addSeparatorComponents(line())
+    .addActionRowComponents(new ActionRowBuilder().addComponents(helpButton(cmd)));
+  return { components: [box], flags: V2, allowedMentions: { parse: [] } };
+}
+
+/** Full page for ",help ban" (and the Help button). */
 function helpFor(ctx, cmd) {
+  const p = pfx(ctx);
   const info = [];
   if (cmd.perms) info.push(`Permissions: ${sentence(permName(cmd.perms))}`);
   info.push(`Module: ${cmd.category}`);
@@ -148,15 +176,94 @@ function helpFor(ctx, cmd) {
       { name: '**Parameters**', value: cmd.args.length ? cmd.args.map((x) => x.name).join(', ') : 'N/A', inline: true },
       { name: '**Information**', value: info.join('\n'), inline: true },
     )
-    .addFields({ name: '**Usage**', value: `\`\`\`\nSyntax: ${usageOf(cmd, ctx.isSlash ? '/' : config.prefix)}${cmd.example ? `\nExample: ${ctx.isSlash ? '/' : config.prefix}${cmd.example}` : ''}\n\`\`\`` })
-    .setFooter({ text: '<> = required, [] = optional' });
+    .addFields({ name: '**Usage**', value: `\`\`\`\nSyntax: ${usageOf(cmd, p)}${cmd.example ? `\nExample: ${p}${cmd.example}` : ''}\n\`\`\`` })
+    .setFooter({ text: '() = required, [] = optional' });
 }
 
-/** ",help" with nothing after it: one plain line, like bleed. */
-function helpLine(ctx) {
-  const p = ctx.isSlash ? '/' : config.prefix;
-  const names = commands.map((c) => `\`${c.name}\``).join(', ');
-  return `${ctx.user}: Use \`${p}help <command>\` to see how a command works. Commands: ${names}`;
+// The bot's banner (set it in the Developer Portal -> Bot), or config.helpBanner. Looked up once.
+let bannerCache;
+async function bannerURL(client) {
+  if (config.helpBanner) return config.helpBanner;
+  if (bannerCache === undefined) {
+    const me = await client.user.fetch(true).catch(() => null);
+    bannerCache = me?.bannerURL({ size: 1024 }) || null;
+  }
+  return bannerCache;
+}
+
+/**
+ * ",help" on its own:
+ *   [banner]
+ *   ## nexus help                         [avatar]
+ *   -# what the bot does
+ *   ───────
+ *   Prefix `,` / Commands `24` / Modules `2`   (or a module's command list)
+ *   ───────
+ *   [ Home  v ]  menu to switch modules
+ *   -# Use `,help (command)` for details on a specific command
+ */
+async function helpHome(ctx, page = 'home', ownerId = ctx.user.id) {
+  const p = pfx(ctx);
+  const me = ctx.client.user;
+  const box = new ContainerBuilder().setAccentColor(require('./ui').color());
+
+  const banner = await bannerURL(ctx.client);
+  if (banner) box.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(banner)));
+
+  const about = config.description ||
+    `I help out in the ${config.projectName} server, answer questions about the app and give the mods a few tools to keep things tidy.`;
+  box.addSectionComponents(new SectionBuilder()
+    .addTextDisplayComponents(textBox(`## ${me.username.toLowerCase()} help\n-# ${about}`))
+    .setThumbnailAccessory(new ThumbnailBuilder().setURL(me.displayAvatarURL({ size: 256 }))));
+  box.addSeparatorComponents(line());
+
+  const mod = MODULES.find((m) => m.id === page);
+  if (mod) {
+    const list = commands.filter((c) => c.category === mod.id).map((c) => `\`${c.name}\` ${sentence(c.short)}`);
+    box.addTextDisplayComponents(textBox(`### ${icon(mod.id)} ${mod.label}\n${list.join('\n')}`));
+  } else {
+    box.addTextDisplayComponents(textBox([
+      `${icon('prefix')} Prefix \`${p}\``,
+      `${icon('commands')} Commands \`${commands.length}\``,
+      `${icon('modules')} Modules \`${MODULES.length}\``,
+    ].join('\n')));
+  }
+  box.addSeparatorComponents(line());
+
+  const menu = new StringSelectMenuBuilder().setCustomId(`help:home:${ownerId}`).setPlaceholder('Home').addOptions(
+    { label: 'Home', value: 'home', emoji: emojiOf('home'), default: !mod },
+    ...MODULES.map((m) => ({
+      label: m.label, value: m.id, emoji: emojiOf(m.id), default: mod?.id === m.id,
+      description: `${commands.filter((c) => c.category === m.id).length} commands`,
+    })),
+  );
+  box.addActionRowComponents(new ActionRowBuilder().addComponents(menu));
+  box.addTextDisplayComponents(textBox(`-# ${icon('info')} Use \`${p}help (command)\` for details on a specific command`));
+  return { components: [box], flags: V2, allowedMentions: { parse: [] } };
+}
+
+/** Help button + module menu. Works after restarts too since everything is in the custom id. */
+async function handleHelpComponent(i) {
+  if (!i.customId?.startsWith('help:')) return false;
+  const [, kind, arg] = i.customId.split(':');
+  const ctx = { client: i.client, user: i.user, isSlash: false };
+  try {
+    if (kind === 'cmd' && i.isButton()) {
+      const cmd = findCommand(arg);
+      if (cmd) await i.reply(v2({ embeds: [helpFor(ctx, cmd)], flags: MessageFlags.Ephemeral }));
+    } else if (kind === 'home' && i.isStringSelectMenu()) {
+      const page = i.values[0];
+      if (i.user.id === arg) await i.update(await helpHome(ctx, page, arg));
+      else {
+        // someone else's menu: show them their own copy instead of changing it
+        const own = await helpHome(ctx, page);
+        await i.reply({ ...own, flags: own.flags | MessageFlags.Ephemeral });
+      }
+    }
+  } catch (err) {
+    console.error('[help] menu failed:', err.message);
+  }
+  return true;
 }
 
 // ------------------------------------------------------------------ the commands
@@ -422,7 +529,7 @@ const commands = [
     info: 'shows how a command works: what it does, its aliases, what you need to give it and who can use it.',
     args: [{ name: 'command', type: 'word', description: 'jump straight to one command' }], example: 'help ban',
     async run(ctx, a) {
-      if (!a.command) return ctx.reply({ content: helpLine(ctx), allowedMentions: { parse: [] } });
+      if (!a.command) return ctx.reply(await helpHome(ctx));
       const cmd = findCommand(a.command.replace(/^[/,]/, ''));
       if (!cmd) throw new ArgError(`command \`${a.command}\` does not exist`);
       return ctx.reply({ embeds: [helpFor(ctx, cmd)] });
@@ -506,7 +613,7 @@ function findCommand(name) {
 }
 
 function usageOf(cmd, prefix) {
-  const parts = cmd.args.map((s) => (s.required ? `<${s.name}>` : `[${s.name}]`));
+  const parts = cmd.args.map((s) => (s.required ? `(${s.name})` : `[${s.name}]`));
   return [`${prefix}${cmd.name}`, ...parts].join(' ');
 }
 
@@ -536,4 +643,4 @@ function toSlash(cmd) {
 
 const slashData = () => commands.map((c) => toSlash(c).toJSON());
 
-module.exports = { commands, findCommand, usageOf, slashData, helpFor, usageEmbed };
+module.exports = { commands, findCommand, usageOf, slashData, helpFor, usageCard, handleHelpComponent };
