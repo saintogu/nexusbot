@@ -52,6 +52,7 @@ Every message goes through two steps:
 - `autoRespond.cooldownSeconds`: per-user cooldown between auto-replies.
 - `ai.enabled`: set to `false` to use keyword triggers only.
 - `ai.provider`: `gemini` (default), `groq`, `openrouter` or `openai`. `ai.model`: leave empty for Gemini (uses `gemini-flash-latest`); required for the others.
+- `ai.unknownReply`: what the bot says when someone needs help but `knowledge.md` doesn't have the answer. Set to `""` to stay quiet instead.
 - `ai.maxDailyCalls`: cap on AI calls per day, to control cost.
 - `ai.onlyIfLooksLikeQuestion`: only ask the AI about messages with `?` or help words like "how", "error", "not working". This saves a lot of calls.
 - `moderation.blockedWords`, `blockInvites`, `antiSpam`, `logChannelId`.

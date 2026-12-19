@@ -118,7 +118,12 @@ async function getHelpReply(newMessage, context = []) {
     const data = await res.json();
     const text = data.choices?.[0]?.message?.content || '';
     const out = parseDecision(text);
-    if (!out || !out.needs_help || !out.can_answer || !out.reply.trim()) return null;
+    if (!out || !out.needs_help) return null;
+    if (!out.can_answer || !out.reply.trim()) {
+      // Someone needs help but knowledge.md doesn't cover it
+      console.log(`[ai] no answer in knowledge.md for: ${newMessage.slice(0, 120)}`);
+      return config.ai.unknownReply || null;
+    }
     return out.reply.trim().slice(0, 1900);
   } catch (err) {
     console.error('[ai] request failed:', err.message);
