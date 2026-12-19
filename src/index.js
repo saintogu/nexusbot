@@ -5,6 +5,7 @@ const { handlePrefix, handleSlash } = require('./runner');
 const { handleAutoMod } = require('./automod');
 const { handleAutoRespond } = require('./autorespond');
 const failover = require('./failover');
+const events = require('./events');
 
 if (!process.env.DISCORD_TOKEN) {
   console.error('Missing DISCORD_TOKEN in .env');
@@ -17,12 +18,14 @@ const client = new Client({
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent, // needed to read chat (turn it on in the Developer Portal!)
     GatewayIntentBits.GuildMembers,
+    GatewayIntentBits.GuildVoiceStates, // voice commands (not a privileged intent)
   ],
   partials: [Partials.Channel],
 });
 
 client.once(Events.ClientReady, async (c) => {
   console.log(`✅ Logged in as ${c.user.tag} (${failover.role})`);
+  events.startReminders(c);
   if (failover.role === 'main') failover.startHeartbeat(c).catch((err) => console.error('[failover]', err.message));
   else return; // backup: main already registered the slash commands
 
@@ -57,12 +60,18 @@ client.on(Events.MessageCreate, async (message) => {
   try {
     const removed = await handleAutoMod(message);
     if (removed) return;
+    events.onMessage(message).catch(() => {});
     if (await handlePrefix(message)) return;
     await handleAutoRespond(message);
   } catch (err) {
     console.error('message handler error:', err);
   }
 });
+
+client.on(Events.MessageDelete, (m) => events.onDelete(m));
+client.on(Events.MessageUpdate, (before, after) => events.onEdit(before, after));
+client.on(Events.GuildMemberAdd, (m) => events.onJoin(m).catch((err) => console.error('[join]', err.message)));
+client.on(Events.GuildMemberRemove, (m) => events.onLeave(m).catch(() => {}));
 
 const start = () => client.login(process.env.DISCORD_TOKEN).catch((err) => {
   if (err.code === 'TokenInvalid') console.error('❌ Discord rejected DISCORD_TOKEN. Reset it in the Developer Portal (Bot tab) and update .env.');

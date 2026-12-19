@@ -3,7 +3,7 @@
 // Everything is built as an embed first, then v2() turns it into a Components V2 container.
 const {
   EmbedBuilder, PermissionsBitField, MessageFlags,
-  ContainerBuilder, TextDisplayBuilder, SectionBuilder, ThumbnailBuilder, SeparatorBuilder, SeparatorSpacingSize,
+  ContainerBuilder, TextDisplayBuilder, SectionBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, ThumbnailBuilder, SeparatorBuilder, SeparatorSpacingSize,
 } = require('discord.js');
 const { config } = require('./config');
 
@@ -25,8 +25,10 @@ function embed(desc, title) {
 const ICONS = {
   approve: '\u2705', warn: '\u26a0\ufe0f', deny: '\u274c',
   prefix: '\ud83d\udcbb', commands: '\ud83e\udde9', modules: '\ud83d\udce6',
-  home: '\ud83d\uddc2\ufe0f', info: '\ud83d\udcd6', help: '\u2754',
-  moderation: '\ud83d\udee1\ufe0f', other: '\ud83d\udcc1',
+  home: '\ud83d\uddc2\ufe0f', info: '\ud83d\udcd6', help: '\u2754', status: '\ud83d\udcc8',
+  information: '\u2139\ufe0f', moderation: '\ud83d\udee1\ufe0f', server: '\ud83c\udfe0', utility: '\ud83e\uddf0',
+  social: '\ud83d\udcac', security: '\ud83d\udd12', fun: '\ud83c\udfb2', economy: '\ud83e\ude99',
+  voice: '\ud83c\udf99\ufe0f', manipulation: '\ud83d\uddbc\ufe0f', coin: '\ud83e\ude99',
 };
 const icon = (name) => (config.icons && config.icons[name]) || ICONS[name] || '';
 const KINDS = { approve: true, warn: true, deny: true };
@@ -115,6 +117,8 @@ function toContainer(e) {
     if (top.length) box.addSeparatorComponents(line());
     box.addTextDisplayComponents(textBox(parts.join('\n').slice(0, 3500)));
   }
+
+  if (d.image?.url) box.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(d.image.url)));
 
   const foot = [d.footer?.text, d.timestamp ? `<t:${Math.floor(Date.parse(d.timestamp) / 1000)}:f>` : null].filter(Boolean);
   if (foot.length) box.addSeparatorComponents(line()).addTextDisplayComponents(textBox(`-# ${foot.join('  ·  ')}`));

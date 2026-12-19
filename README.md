@@ -20,21 +20,24 @@ Every command works with the prefix (default `,`, set `prefix` in `config.json`)
 
 In `config.json`: `description` changes the text on the help card, `helpBanner` sets a banner image URL (default: the bot's banner from the Developer Portal), and `icons` swaps any icon for a custom emoji, e.g. `"prefix": "<:prefix:123456789012345678>"` (keys: approve, warn, deny, prefix, commands, modules, home, info, help, moderation, other).
 
-| Command | Opposite | Who can use it |
-|---|---|---|
-| `,ban <user> [reason]` | `,unban <user id> [reason]` | ban members |
-| `,kick <user> [reason]` | (they can rejoin) | kick members |
-| `,mute <user> [time] [reason]` (10m, 2h, 1d; default 10m) | `,unmute <user>` | moderate members |
-| `,warn <user> <reason>` | `,unwarn <user> <number>` | moderate members |
-| `,warnings <user>` | `,clearwarns <user>` | moderate members |
-| `,lock [channel]` | `,unlock [channel]` | manage channels |
-| `,hide [channel]` | `,unhide [channel]` | manage channels |
-| `,slowmode <time>` | `,slowmode off` | manage channels |
-| `,nick <user> [name]` | `,nick <user>` (resets) | manage nicknames |
-| `,addrole <user> <role>` | `,removerole <user> <role>` | manage roles |
-| `,purge <number>` / `,purge all` | | manage messages |
-| `,help [command]`, `,ping`, `,ver`, `,ask <question>` | | everyone |
-| `,say [channel] <message>`, `,triggers` | | manage messages |
+150 commands in 10 modules. `,help` lists them by module and `,help <command>` explains one.
+
+| Module | Commands |
+|---|---|
+| Moderation | `addrole` `ban` `banlist` `botclear` `cleanup` `clearwarns` `hide` `kick` `lock` `lockdown` `mute` `nick` `purge` `removerole` `slowmode` `softban` `strip` `timeouts` `unban` `unhide` `unlock` `unlockdown` `unmute` `unwarn` `warn` `warnings` |
+| Information | `avatar` `banner` `botinfo` `channelinfo` `firstmessage` `help` `invite` `membercount` `ping` `roleinfo` `uptime` `userinfo` `ver` |
+| Utility | `afk` `ask` `calc` `clearsnipe` `color` `define` `editsnipe` `poll` `remind` `reminders` `say` `snipe` `timestamp` `weather` |
+| Server | `addemoji` `autorole` `autoroleoff` `boosters` `emojis` `goodbye` `icon` `removeemoji` `roles` `serverbanner` `serverinfo` `setprefix` `topic` `triggers` `welcome` |
+| Social | `bio` `bite` `blush` `cry` `cuddle` `dance` `divorce` `feed` `handhold` `highfive` `hug` `kiss` `laugh` `marry` `partner` `pat` `poke` `profile` `rep` `slap` `tickle` `wave` |
+| Security | `antiinvite` `antilink` `antispam` `blockword` `minage` `security` `setlog` |
+| Fun | `8ball` `choose` `clap` `coinflip` `emojify` `joke` `mock` `rate` `reverse` `roll` `rps` `ship` `trivia` `wyr` |
+| Economy | `addmoney` `balance` `beg` `daily` `deposit` `gamble` `leaderboard` `pay` `removemoney` `rob` `slots` `weekly` `withdraw` `work` |
+| Voice | `vcdeafen` `vcinfo` `vckick` `vclimit` `vclock` `vcmove` `vcmoveall` `vcmute` `vcrename` `vcundeafen` `vcunlock` `vcunmute` |
+| Manipulation | `blur` `brighten` `circle` `contrast` `deepfry` `flip` `grayscale` `invert` `mirror` `pixelate` `posterize` `rotate` `sepia` |
+
+Social, fun, economy and manipulation are prefix only (Discord allows 100 slash commands per bot). Everything else also works as a slash command.
+
+Per server settings (prefix, welcome / goodbye, autorole, log channel, automod switches, blocked words) are changed with commands and saved in `data/settings.json`. Coins, marriages, rep, reminders and afk are in `data/` too.
 
 `,purge 10` deletes 10 messages **including your command**. `,purge all` asks for confirmation, then remakes the channel empty (same name, settings and permissions; the channel gets a new ID).
 

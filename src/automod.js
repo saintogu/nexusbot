@@ -2,9 +2,12 @@
 const { PermissionFlagsBits } = require('discord.js');
 const { config } = require('./config');
 const { modLog } = require('./modlog');
+const settings = require('./settings');
+const { v2, tagged } = require('./ui');
 
 const recent = new Map(); // userId -> [timestamps]
 const INVITE_RE = /(discord\.gg|discord(app)?\.com\/invite)\/\S+/i;
+const LINK_RE = /https?:\/\/\S+|www\.\S+\.\S+/i;
 
 /** @returns {Promise<boolean>} true if the message was removed */
 async function handleAutoMod(message) {
@@ -14,12 +17,15 @@ async function handleAutoMod(message) {
 
   const text = message.content.toLowerCase();
 
-  const badWord = mod.blockedWords.find((w) => w && text.includes(w.toLowerCase()));
-  if (badWord) return punish(message, 'Blocked word');
+  const s = settings.get(message.guild.id);
+  const words = [...mod.blockedWords, ...s.blockedWords];
+  const badWord = words.find((w) => w && text.includes(w.toLowerCase()));
+  if (badWord) return punish(message, 'blocked word');
 
-  if (mod.blockInvites && INVITE_RE.test(message.content)) return punish(message, 'Invite link');
+  if ((s.antiInvite ?? mod.blockInvites) && INVITE_RE.test(message.content)) return punish(message, 'invite link');
+  if (s.antiLink && LINK_RE.test(message.content)) return punish(message, 'links are not allowed');
 
-  if (mod.antiSpam.enabled) {
+  if (s.antiSpam ?? mod.antiSpam.enabled) {
     const now = Date.now();
     const windowMs = mod.antiSpam.perSeconds * 1000;
     const list = (recent.get(message.author.id) || []).filter((t) => now - t < windowMs);
@@ -28,7 +34,7 @@ async function handleAutoMod(message) {
     if (list.length > mod.antiSpam.maxMessages) {
       recent.delete(message.author.id);
       await message.member?.timeout(mod.antiSpam.timeoutMinutes * 60_000, 'AutoMod: spam').catch(() => {});
-      return punish(message, `Spam (timed out ${mod.antiSpam.timeoutMinutes}m)`);
+      return punish(message, `spam, timed out for ${mod.antiSpam.timeoutMinutes} minutes`);
     }
   }
   return false;
@@ -37,7 +43,7 @@ async function handleAutoMod(message) {
 async function punish(message, reason) {
   await message.delete().catch(() => {});
   const warn = await message.channel
-    .send({ content: `${message.author}, your message was removed (${reason}).`, allowedMentions: { users: [message.author.id] } })
+    .send(v2({ embeds: [tagged(message.author, `your message was removed (${reason})`, 'warn')], allowedMentions: { users: [message.author.id] } }))
     .catch(() => null);
   if (warn) setTimeout(() => warn.delete().catch(() => {}), 6000);
   await modLog(message.guild, { action: `AutoMod: ${reason}`, target: message.author, reason: message.content.slice(0, 500), color: 0xe67e22 });

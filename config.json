@@ -6,6 +6,8 @@
   "description": "",
   "helpBanner": "",
   "icons": {},
+  "hostName": "",
+  "statusUrl": "",
   "autoRespond": {
     "enabled": true,
     "channels": [],
@@ -26,7 +28,7 @@
     "maxDailyCalls": 500,
     "onlyIfLooksLikeQuestion": true,
     "contextMessages": 6,
-    "unknownReply": "Good question! I'm not sure about that one. A helper or mod will get back to you soon 🙏"
+    "unknownReply": "not sure about that one, a helper or mod should be able to sort you out"
   },
   "triggers": [
     {
@@ -48,7 +50,7 @@
         "windows",
         "pc"
       ],
-      "reply": "**How to install NexusWorks** (free) → https://nexusrubi.github.io/NexusWrks/#download\n📱 **Android:** download the APK, open it, allow installing unknown apps, tap Install.\n🍎 **iPhone/iPad:** download the IPA and install it with AltStore or Sideloadly, then trust your Apple ID in Settings → General → VPN & Device Management.\n💻 **Windows:** download the .exe and double-click it (SmartScreen → More info → Run anyway)."
+      "reply": "grab it here: https://nexusrubi.github.io/NexusWrks/#download\nandroid: open the apk and allow installing unknown apps. iphone/ipad: install the ipa with altstore or sideloadly, then trust your apple id in settings > general > vpn & device management. windows: run the .exe (if smartscreen pops up hit more info > run anyway)."
     },
     {
       "name": "download",
@@ -65,7 +67,7 @@
         "apk",
         "ipa"
       ],
-      "reply": "You can download NexusWorks for free here: https://nexusrubi.github.io/NexusWrks/#download (Android APK, iPhone/iPad IPA, Windows .exe)."
+      "reply": "it's free here: https://nexusrubi.github.io/NexusWrks/#download (apk for android, ipa for iphone/ipad, exe for windows)"
     },
     {
       "name": "export-roblox",
@@ -77,7 +79,7 @@
         "rbxm",
         "studio"
       ],
-      "reply": "**Export to Roblox:** File → Export to Roblox saves an .rbxm. In Roblox Studio, use **Insert from File** to bring it in. You can also use File → Export glTF (.glb) and Roblox Studio's Import 3D. Tip: Tools → Roblox Check checks your build first."
+      "reply": "file > export to roblox gives you an .rbxm, then in roblox studio use insert from file. you can also export a .glb and use import 3d. tools > roblox check is worth running first."
     },
     {
       "name": "export",
@@ -95,7 +97,7 @@
         "where",
         "how"
       ],
-      "reply": "**Exporting a model:** File → Export glTF (.glb) (with textures, works in Blender, Roblox Studio Import 3D, Sketchfab and game engines). OBJ export is available too.\n📂 Exports go to: **Android** → Downloads/NexusWorks · **iPhone/iPad** → Save to Files (also Files → On My iPhone → NexusWorks) · **Windows** → Documents."
+      "reply": "file > export gltf (.glb) keeps your textures and works in blender, roblox studio, sketchfab etc. obj works too. exports end up in downloads/NexusWorks on android, save to files on iphone, and documents on windows."
     },
     {
       "name": "update",
@@ -110,7 +112,7 @@
         "version",
         "new"
       ],
-      "reply": "**Updating NexusWorks:** download the new file from https://nexusrubi.github.io/NexusWrks/#download and install it the same way.\n📱 Android: tap Install (if it refuses, uninstall the old app first, but **export your scenes first**).\n🍎 iPhone: open the new IPA in AltStore/Sideloadly again.\n💻 Windows: use the new .exe instead of the old one. Scenes stay in Documents."
+      "reply": "just download the new version from https://nexusrubi.github.io/NexusWrks/#download and install it over the old one. on android if it won't install, export your scenes, uninstall the old app and try again. on iphone reopen the new ipa in altstore/sideloadly. on windows use the new .exe, your scenes stay in documents."
     },
     {
       "name": "smartscreen",
@@ -119,7 +121,7 @@
         "unrecognized",
         "unrecognised"
       ],
-      "reply": "That's Windows SmartScreen. NexusWorks isn't code-signed yet (it's built automatically by GitHub from the source). Click **More info → Run anyway**."
+      "reply": "that's just windows smartscreen, the app isn't code signed yet. hit more info > run anyway"
     },
     {
       "name": "crash",
@@ -129,14 +131,14 @@
         "crashing",
         "crashed"
       ],
-      "reply": "Sorry it's crashing! In NexusWorks go to **Help → Copy Crash Report** and paste it here with your device, OS version and NexusWorks version (shown on the start screen)."
+      "reply": "go to help > copy crash report in nexusworks and paste it here with your device, os version and nexusworks version (it's on the start screen)"
     },
     {
       "name": "multiplayer",
       "any": [
         "multiplayer"
       ],
-      "reply": "**Multiplayer:** tap the people button in the top bar (or Multiplayer on the start screen) → **Host a game** and share the 6-letter code. Friends tap **Join a friend** and enter it. A Discord account is only needed for the Discord login."
+      "reply": "tap the people button in the top bar (or multiplayer on the start screen) > host a game and send your friends the 6 letter code. they hit join a friend and type it in."
     }
   ],
   "moderation": {
