@@ -75,3 +75,17 @@ bash setup.sh
 | `pm2 status` | Check it's online |
 | `pm2 restart nexusbot` | Restart after editing `config.json` |
 | `bash update.sh` | Pull the latest code from GitHub and restart |
+
+### Running on an Android phone (Termux)
+
+1. Install **Termux** and **Termux:Boot** from **F-Droid** (the Play Store version of Termux is outdated and broken). Open Termux:Boot once.
+2. In Termux:
+   ```bash
+   pkg update -y && pkg install -y git
+   git clone https://github.com/saintogu/nexusbot.git
+   cd nexusbot
+   bash setup.sh
+   ```
+3. Android Settings → Apps → Termux → Battery → **Unrestricted**. Otherwise Android kills the bot when the screen is off.
+
+`setup.sh` detects Termux, installs Node with `pkg`, turns on a wake lock, and adds a Termux:Boot script so the bot starts again after the phone restarts. Keep the phone charging and on Wi-Fi.

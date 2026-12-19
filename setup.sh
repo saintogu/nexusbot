@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # One-command server setup for nexusbot (Ubuntu / Debian, e.g. Oracle Cloud or Google Cloud free tier).
 #
+# Also works on Android phones in Termux (install Termux from F-Droid, not the Play Store).
+#
 # Usage (after cloning the repo onto the server):
 #   cd nexusbot
 #   bash setup.sh
@@ -17,8 +19,11 @@ say()  { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 ok()   { printf '\033[1;32m✔ %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m! %s\033[0m\n' "$*"; }
 
+TERMUX=0
+if [ -n "${TERMUX_VERSION:-}" ] || [[ "${PREFIX:-}" == *com.termux* ]]; then TERMUX=1; fi
+
 SUDO=""
-if [ "$(id -u)" -ne 0 ]; then SUDO="sudo"; fi
+if [ "$TERMUX" = 0 ] && [ "$(id -u)" -ne 0 ]; then SUDO="sudo"; fi
 
 # ---------------------------------------------------------------- 1. Node.js
 say "Checking Node.js"
@@ -26,7 +31,11 @@ current_major=0
 if command -v node >/dev/null 2>&1; then
   current_major="$(node -p 'process.versions.node.split(".")[0]')"
 fi
-if [ "$current_major" -lt 18 ]; then
+if [ "$current_major" -lt 18 ] && [ "$TERMUX" = 1 ]; then
+  say "Installing Node.js (Termux)"
+  pkg update -y
+  pkg install -y nodejs-lts git
+elif [ "$current_major" -lt 18 ]; then
   say "Installing Node.js ${NODE_MAJOR}"
   $SUDO apt-get update -y
   $SUDO apt-get install -y curl ca-certificates git
@@ -38,7 +47,7 @@ ok "Node $(node -v)"
 # ---------------------------------------------------------------- 2. Swap (small servers)
 # Free-tier servers can have 1 GB RAM. A little swap stops npm install from crashing.
 mem_kb="$(awk '/MemTotal/ {print $2}' /proc/meminfo)"
-if [ "$mem_kb" -lt 1500000 ] && ! swapon --show | grep -q .; then
+if [ "$TERMUX" = 0 ] && [ "$mem_kb" -lt 1500000 ] && ! swapon --show 2>/dev/null | grep -q .; then
   say "Low RAM detected, adding a 1 GB swap file"
   $SUDO fallocate -l 1G /swapfile || $SUDO dd if=/dev/zero of=/swapfile bs=1M count=1024
   $SUDO chmod 600 /swapfile
@@ -96,8 +105,21 @@ else
 fi
 pm2 save
 
-# Start on boot (creates a systemd service for this user)
-if command -v systemctl >/dev/null 2>&1; then
+# Start on boot
+if [ "$TERMUX" = 1 ]; then
+  # Needs the Termux:Boot app (F-Droid). Open it once after installing so Android lets it run.
+  mkdir -p "$HOME/.termux/boot"
+  cat > "$HOME/.termux/boot/start-${APP_NAME}" <<BOOT
+#!/data/data/com.termux/files/usr/bin/sh
+termux-wake-lock
+pm2 resurrect
+BOOT
+  chmod +x "$HOME/.termux/boot/start-${APP_NAME}"
+  # Stop Android from pausing Termux while the screen is off
+  command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock || true
+  ok "Wake lock on. Install the Termux:Boot app to auto-start after the phone restarts"
+  warn "Also: Android Settings → Apps → Termux → Battery → Unrestricted (or 'Don't optimize')"
+elif command -v systemctl >/dev/null 2>&1; then
   $SUDO env PATH="$PATH" "$(command -v pm2)" startup systemd -u "$(whoami)" --hp "$HOME" >/dev/null \
     && ok "Bot will start automatically after a reboot" \
     || warn "Couldn't set up auto-start on boot. Run 'pm2 startup' and follow what it prints."
