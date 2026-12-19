@@ -1,7 +1,7 @@
 // Runs commands from both prefix messages (",ban @tom") and slash commands (/ban).
 const { DiscordAPIError, MessageFlags } = require('discord.js');
 const { config } = require('./config');
-const { findCommand, usageEmbed } = require('./commands');
+const { findCommand, usageCard } = require('./commands');
 const { parsePrefix, parseSlash, UsageError, ArgError } = require('./args');
 const { tagged, permName, v2 } = require('./ui');
 
@@ -17,8 +17,13 @@ function asText(payload) {
   return { content: parts.join('\n').slice(0, 2000) || '...', allowedMentions: payload.allowedMentions, components: payload.components };
 }
 
-function errorEmbed(err, cmd, prefix, ctx) {
-  if (err instanceof UsageError) return usageEmbed(ctx, cmd, prefix);
+/** What to send when a command fails: the usage card, or one line saying what went wrong. */
+function errorReply(err, cmd, prefix, ctx) {
+  if (err instanceof UsageError) return usageCard(ctx, cmd, prefix, err);
+  return { embeds: [errorEmbed(err, cmd, ctx)] };
+}
+
+function errorEmbed(err, cmd, ctx) {
   const say = (text) => tagged(ctx.user, text, 'warn');
   if (err instanceof ArgError) return say(err.message);
   if (err instanceof DiscordAPIError) {
@@ -74,7 +79,7 @@ async function handlePrefix(message) {
     const args = await parsePrefix(ctx, cmd.args, tokens);
     await cmd.run(ctx, args);
   } catch (err) {
-    await ctx.reply({ embeds: [errorEmbed(err, cmd, prefix, ctx)] }).catch((e) => {
+    await ctx.reply(errorReply(err, cmd, prefix, ctx)).catch((e) => {
       console.error(`[command] couldn't reply in #${message.channel.name}:`, e.code || '', e.message);
     });
   }
@@ -111,9 +116,9 @@ async function handleSlash(interaction) {
     const args = await parseSlash(ctx, cmd.args, interaction);
     await cmd.run(ctx, args);
   } catch (err) {
-    const embeds = [errorEmbed(err, cmd, '/', ctx)];
-    if (interaction.deferred || interaction.replied) await interaction.editReply(v2({ embeds })).catch(() => {});
-    else await interaction.reply(v2({ embeds, flags: MessageFlags.Ephemeral })).catch(() => {});
+    const body = v2(errorReply(err, cmd, '/', ctx));
+    if (interaction.deferred || interaction.replied) await interaction.editReply(body).catch(() => {});
+    else await interaction.reply({ ...body, flags: Number(body.flags || 0) | MessageFlags.Ephemeral }).catch(() => {});
   }
 }
 

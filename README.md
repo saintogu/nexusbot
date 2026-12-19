@@ -16,7 +16,9 @@ Every message goes through two steps:
 
 ## Commands
 
-Every command works with the prefix (default `,`, set `prefix` in `config.json`) and as a slash command. Replies are Components V2 boxes styled like the bleed bot: green when something worked, yellow for warnings and mistakes, purple (`embedColor`) for info pages. Use the wrong format and the bot shows the right usage. `,help` lists the commands and `,help <command>` shows how one works.
+Every command works with the prefix (default `,`, set `prefix` in `config.json`) and as a slash command. Replies are Components V2 boxes styled like the bleed bot: green when something worked, yellow for warnings and mistakes, purple (`embedColor`) for info pages. Use the wrong format and the bot shows the right usage. `,help` shows the bot's info card (banner, prefix, command count) with a menu to browse modules, and `,help <command>` shows how one works. Wrong usage shows the usage with a **Help** button.
+
+In `config.json`: `description` changes the text on the help card, `helpBanner` sets a banner image URL (default: the bot's banner from the Developer Portal), and `icons` swaps any icon for a custom emoji, e.g. `"prefix": "<:prefix:123456789012345678>"` (keys: approve, warn, deny, prefix, commands, modules, home, info, help, moderation, other).
 
 | Command | Opposite | Who can use it |
 |---|---|---|

@@ -3,6 +3,9 @@
   "projectName": "NexusWorks",
   "prefix": ",",
   "embedColor": "#8b5cf6",
+  "description": "",
+  "helpBanner": "",
+  "icons": {},
   "autoRespond": {
     "enabled": true,
     "channels": [],
