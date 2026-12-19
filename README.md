@@ -94,3 +94,23 @@ bash setup.sh
 **After the phone restarts:** just open Termux and the bot starts again by itself. (Optional: install the **Termux:Boot** app from F-Droid, and the bot will start on boot without opening Termux.)
 
 Keep the phone charging and on Wi-Fi.
+
+### Free bot host with a web panel (bot-hosting.net and similar)
+
+No commands needed: the bot registers its slash commands by itself when it starts.
+
+1. Sign in at bot-hosting.net with Discord, earn the free coins, and create a **Node.js** server.
+2. Get the code onto it, either way:
+   - **Git (easiest updates):** in the **Startup** tab, set the Git repo to `https://github.com/saintogu/nexusbot`, your GitHub username, and a GitHub access token (the repo is private). Restart to pull.
+   - **Upload:** on GitHub, **Code → Download ZIP**. In the panel, **Files → Upload** the zip, then **Unarchive** it, and move everything out of the `nexusbot-main` folder into the top folder.
+3. **Startup** tab: set the main/start file to `src/index.js`.
+4. **Files → New File** named `.env`:
+   ```
+   DISCORD_TOKEN=your_token
+   CLIENT_ID=your_application_id
+   GUILD_ID=your_server_id_or_empty
+   AI_API_KEY=your_gemini_key_or_empty
+   ```
+5. **Console → Start.** Look for `✅ Logged in as ...` and `✅ Registered 15 slash commands`.
+
+The panel installs the packages from `package.json` by itself. Renew the server before it expires, or it gets switched off.
