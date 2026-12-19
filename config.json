@@ -16,7 +16,8 @@
     "model": "",
     "maxDailyCalls": 500,
     "onlyIfLooksLikeQuestion": true,
-    "contextMessages": 6
+    "contextMessages": 6,
+    "unknownReply": "Good question! I'm not sure about that one. A helper or mod will get back to you soon 🙏"
   },
 
   "triggers": [

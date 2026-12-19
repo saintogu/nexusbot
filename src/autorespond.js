@@ -60,10 +60,11 @@ async function handleAutoRespond(message) {
     ? [...history.values()].reverse().map((m) => `${m.author.username}: ${m.content.slice(0, 300)}`)
     : [];
 
-  await message.channel.sendTyping().catch(() => {});
   const answer = await getHelpReply(`${message.author.username}: ${text.slice(0, 1500)}`, context);
   if (answer) {
     cooldowns.set(message.author.id, Date.now());
+    await message.channel.sendTyping().catch(() => {});
+    await new Promise((r) => setTimeout(r, Math.min(3000, 500 + answer.length * 15))); // short "typing…" before replying
     return reply(message, answer);
   }
 }

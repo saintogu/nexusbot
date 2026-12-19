@@ -52,6 +52,7 @@ Every message goes through two steps:
 - `autoRespond.cooldownSeconds`: per-user cooldown between auto-replies.
 - `ai.enabled`: set to `false` to use keyword triggers only.
 - `ai.provider`: `gemini` (default), `groq`, `openrouter` or `openai`. `ai.model`: leave empty for Gemini (uses `gemini-flash-latest`); required for the others.
+- `ai.unknownReply`: what the bot says when someone needs help but `knowledge.md` doesn't have the answer. Set to `""` to stay quiet instead.
 - `ai.maxDailyCalls`: cap on AI calls per day, to control cost.
 - `ai.onlyIfLooksLikeQuestion`: only ask the AI about messages with `?` or help words like "how", "error", "not working". This saves a lot of calls.
 - `moderation.blockedWords`, `blockInvites`, `antiSpam`, `logChannelId`.
@@ -114,3 +115,14 @@ No commands needed: the bot registers its slash commands by itself when it start
 5. **Console → Start.** Look for `✅ Logged in as ...` and `✅ Registered 15 slash commands`.
 
 The panel installs the packages from `package.json` by itself. Renew the server before it expires, or it gets switched off.
+
+## Auto-update from GitHub
+
+If the bot was installed with `git clone`, `setup.sh` also starts **nexusbot-updater**. Every 2 minutes it checks GitHub, and when `main` has changed it downloads the new code, runs `npm ci` if the packages changed, and restarts the bot. So you can edit files on GitHub (website or app) from any device, and the server picks them up by itself.
+
+- Edit on **GitHub**, not on the server: the updater replaces server-side edits to tracked files. `.env` and `data/` are never touched.
+- Watch it: `pm2 logs nexusbot-updater`
+- Change how often it checks: `UPDATE_INTERVAL_SECONDS=300 pm2 restart nexusbot-updater --update-env`
+- Turn it off: `pm2 delete nexusbot-updater && pm2 save`
+
+The repo is private, so the server needs a read-only GitHub token to download it (see the Termux section of the setup guide below).
