@@ -73,9 +73,12 @@ function parseDecision(text) {
 /**
  * @param {string} newMessage  the message to evaluate
  * @param {string[]} context   recent messages like "username: text", oldest first
+ * @param {{direct?: boolean, noFallback?: boolean}} opts
+ *   direct: the message is a question about the project, so always try to answer it (with reasoning)
+ *   noFallback: return null instead of ai.unknownReply when there's no answer
  * @returns {Promise<string|null>} the reply text, or null to stay quiet
  */
-async function getHelpReply(newMessage, context = []) {
+async function getHelpReply(newMessage, context = [], opts = {}) {
   const key = process.env.AI_API_KEY;
   if (!config.ai.enabled || !key) return null;
   if (!underDailyLimit()) return null;
@@ -89,22 +92,47 @@ async function getHelpReply(newMessage, context = []) {
   }
   callsToday++;
 
-  const userContent = ['<recent_chat>', ...context, '</recent_chat>', '<new_message>', newMessage, '</new_message>'].join('\n');
+  const userContent = ['<recent_chat>', ...context, '</recent_chat>', '<new_message>', newMessage, '</new_message>'];
+  if (opts.direct) {
+    userContent.push(
+      '',
+      `The NEW message is a question about ${config.projectName}: set needs_help to true and answer it.`,
+      'Think it through first: use the knowledge base as your only source of facts, but you may reason,',
+      'combine several facts, and explain the steps or the "why". If something is not stated in the',
+      'knowledge base, say you are not sure rather than guessing. You may use up to 150 words.',
+    );
+  }
 
   try {
-    const res = await fetch(url, {
+    const body = {
+      model,
+      max_tokens: 4000,
+      messages: [
+        { role: 'system', content: buildSystemPrompt() },
+        { role: 'user', content: userContent.join('\n') },
+      ],
+    };
+    // "Thinking": lets the model reason before answering (Gemini, and other providers that support it)
+    if (config.ai.reasoningEffort) body.reasoning_effort = config.ai.reasoningEffort;
+
+    const send = () => fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model,
-        max_tokens: 1000,
-        messages: [
-          { role: 'system', content: buildSystemPrompt() },
-          { role: 'user', content: userContent },
-        ],
-      }),
-      signal: AbortSignal.timeout(30_000),
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(45_000),
     });
+    let res = await send();
+    if (res.status === 400 && body.reasoning_effort) {
+      // This model doesn't accept reasoning_effort: try again without it
+      const text = await res.text();
+      if (/reason/i.test(text)) {
+        console.warn('[ai] model does not support reasoningEffort, retrying without it');
+        delete body.reasoning_effort;
+        res = await send();
+      } else {
+        res = new Response(text, { status: 400 });
+      }
+    }
 
     if (!res.ok) {
       const body = (await res.text()).slice(0, 300);
@@ -122,7 +150,7 @@ async function getHelpReply(newMessage, context = []) {
     if (!out.can_answer || !out.reply.trim()) {
       // Someone needs help but knowledge.md doesn't cover it
       console.log(`[ai] no answer in knowledge.md for: ${newMessage.slice(0, 120)}`);
-      return config.ai.unknownReply || null;
+      return opts.noFallback ? null : config.ai.unknownReply || null;
     }
     return out.reply.trim().slice(0, 1900);
   } catch (err) {
