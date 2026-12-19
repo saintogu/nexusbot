@@ -46,33 +46,7 @@ function versionInfo() {
 const MAX_TIMEOUT = 28 * 864e5;
 const DEFAULT_MUTE = 10 * 6e4;
 
-// ------------------------------------------------------------------ checks
-
-/** Can the person running the command (and the bot) act on this member? Throws a friendly error if not. */
-function canActOn(ctx, member, verb) {
-  if (!member) return;
-  if (member.id === ctx.user.id) throw new ArgError(`you can't ${verb} yourself`);
-  if (member.id === ctx.client.user.id) throw new ArgError(`i can't ${verb} myself`);
-  if (member.id === ctx.guild.ownerId) throw new ArgError(`you can't ${verb} the server owner`);
-  const isOwner = ctx.user.id === ctx.guild.ownerId;
-  if (!isOwner && ctx.member.roles.highest.position <= member.roles.highest.position) {
-    throw new ArgError(`you can't ${verb} ${member.user.username}, their role is the same or higher than yours`);
-  }
-  if (ctx.guild.members.me.roles.highest.position <= member.roles.highest.position) {
-    throw new ArgError(`i can't ${verb} ${member.user.username}, their role is higher than mine. move my role up in server settings`);
-  }
-}
-
-function canUseRole(ctx, role) {
-  if (role.managed || role.id === ctx.guild.id) throw new ArgError(`${role.name} can't be given out by hand`);
-  const isOwner = ctx.user.id === ctx.guild.ownerId;
-  if (!isOwner && ctx.member.roles.highest.position <= role.position) throw new ArgError(`${role.name} is the same or higher than your top role`);
-  if (ctx.guild.members.me.roles.highest.position <= role.position) throw new ArgError(`${role.name} is higher than my role, so i can't manage it`);
-}
-
-const reasonText = (r) => r || 'no reason given';
-const forReason = (r) => (r ? ` for ${r}` : '');
-const who = (user) => `**${user.username}**`;
+const { canActOn, canUseRole, reasonText, forReason, who } = require('./cmdutil');
 
 // ------------------------------------------------------------------ purge helpers
 
@@ -132,10 +106,18 @@ async function purgeAll(ctx) {
 const V2 = MessageFlags.IsComponentsV2;
 const emojiOf = (name) => parseEmoji(icon(name)) || undefined;
 const MODULES = [
+  { id: 'information', label: 'Information' },
   { id: 'moderation', label: 'Moderation' },
-  { id: 'other', label: 'Other' },
+  { id: 'server', label: 'Server' },
+  { id: 'utility', label: 'Utility' },
+  { id: 'social', label: 'Social' },
+  { id: 'security', label: 'Security' },
+  { id: 'fun', label: 'Fun' },
+  { id: 'economy', label: 'Economy' },
+  { id: 'voice', label: 'Voice' },
+  { id: 'manipulation', label: 'Manipulation' },
 ];
-const pfx = (ctx, prefix) => prefix ?? (ctx.isSlash ? '/' : config.prefix);
+const pfx = (ctx, prefix) => prefix ?? (ctx.isSlash ? '/' : ctx.prefix || require('./settings').prefixFor(ctx.guild?.id));
 
 function helpButton(cmd) {
   return new ButtonBuilder().setCustomId(`help:cmd:${cmd.name}`).setLabel('Help')
@@ -525,7 +507,7 @@ const commands = [
 
   // ---- other
   {
-    name: 'help', aliases: ['commands', 'h'], category: 'other',
+    name: 'help', aliases: ['commands', 'h'], category: 'information',
     short: 'see how a command works',
     info: 'shows how a command works: what it does, its aliases, what you need to give it and who can use it.',
     args: [{ name: 'command', type: 'word', description: 'jump straight to one command' }], example: 'help ban',
@@ -537,16 +519,25 @@ const commands = [
     },
   },
   {
-    name: 'ping', category: 'other',
+    name: 'ping', aliases: ['latency'], category: 'information',
     short: "check if i'm awake",
     info: 'shows how fast i can talk to discord right now.',
     args: [], example: 'ping',
     async run(ctx) {
-      await ctx.ok(`pong, **${Math.round(ctx.client.ws.ping)}ms**`);
+      const ms = Math.round(ctx.client.ws.ping);
+      const host = config.hostName || (require('./failover').role === 'backup' ? 'the backup phone' : 'the main phone');
+      const health = ms < 0 ? 'still starting up' : ms < 200 ? 'healthy' : ms < 500 ? 'a little slow right now' : 'struggling right now';
+      const box = new ContainerBuilder().addTextDisplayComponents(textBox(
+        `${ctx.user}: Latency: \`${ms < 0 ? '...' : `${ms}ms`}\`\n-# This bot runs on ${host}, which is ${health}.`));
+      if (config.statusUrl) {
+        box.addActionRowComponents(new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(config.statusUrl).setLabel('Status').setEmoji(emojiOf('status'))));
+      }
+      await ctx.reply({ components: [box], flags: V2 });
     },
   },
   {
-    name: 'ver', aliases: ['version', 'v'], category: 'other',
+    name: 'ver', aliases: ['version', 'v'], category: 'information',
     short: "see which version i'm running",
     info: 'shows my version, when i was last updated and what changed.',
     args: [], example: 'ver',
@@ -565,7 +556,7 @@ const commands = [
     },
   },
   {
-    name: 'ask', category: 'other',
+    name: 'ask', category: 'utility',
     short: `ask me something about ${config.projectName.toLowerCase()}`,
     info: `ask anything about ${config.projectName.toLowerCase()} and i'll answer from what i know about the app.`,
     args: [{ name: 'question', type: 'text', required: true, description: 'your question' }], example: 'ask how do i export to roblox',
@@ -578,7 +569,7 @@ const commands = [
     },
   },
   {
-    name: 'say', category: 'other', perms: P.ManageMessages,
+    name: 'say', category: 'utility', perms: P.ManageMessages,
     short: 'make me post a message',
     info: "posts a message as me. with a prefix your command gets deleted so it looks clean. pings won't go off.",
     args: [channelArg, { name: 'message', type: 'text', required: true, description: 'what to say' }], example: 'say #announcements update is out',
@@ -590,7 +581,7 @@ const commands = [
     },
   },
   {
-    name: 'triggers', category: 'other', perms: P.ManageMessages,
+    name: 'triggers', category: 'server', perms: P.ManageMessages,
     short: 'list the auto reply triggers',
     info: 'shows the keyword auto replies set up in config.json and which words set them off.',
     args: [], example: 'triggers',
@@ -605,6 +596,11 @@ const commands = [
     },
   },
 ];
+
+// the other modules live in src/cmds/
+for (const file of ['info', 'moderation', 'server', 'utility', 'social', 'security', 'fun', 'economy', 'voice', 'manipulation']) {
+  commands.push(...require(`./cmds/${file}`));
+}
 
 // ------------------------------------------------------------------ lookup, usage, slash builders
 
@@ -628,7 +624,7 @@ function toSlash(cmd) {
     switch (s.type) {
       case 'user': case 'member': b.addUserOption(opt); break;
       case 'integer': b.addIntegerOption((o) => { opt(o); if (s.min !== undefined) o.setMinValue(s.min); if (s.max !== undefined) o.setMaxValue(s.max); return o; }); break;
-      case 'channel': b.addChannelOption((o) => opt(o).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)); break;
+      case 'channel': b.addChannelOption((o) => opt(o).addChannelTypes(...(s.channelTypes || [ChannelType.GuildText, ChannelType.GuildAnnouncement]))); break;
       case 'role': b.addRoleOption(opt); break;
       case 'word':
         if (cmd.name === 'help') {
@@ -642,6 +638,12 @@ function toSlash(cmd) {
   return b;
 }
 
-const slashData = () => commands.map((c) => toSlash(c).toJSON());
+// Discord allows 100 slash commands per bot, so these modules are prefix only (,hug ,bal ,invert ...)
+const PREFIX_ONLY = new Set(['social', 'fun', 'economy', 'manipulation']);
+function slashData() {
+  const list = commands.filter((c) => c.slash !== false && !PREFIX_ONLY.has(c.category));
+  if (list.length > 100) console.warn(`[slash] ${list.length} slash commands, only the first 100 get registered`);
+  return list.slice(0, 100).map((c) => toSlash(c).toJSON());
+}
 
 module.exports = { commands, findCommand, usageOf, slashData, helpFor, usageCard, handleHelpComponent };

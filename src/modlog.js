@@ -3,7 +3,7 @@ const { embed, v2 } = require('./ui');
 
 /** Posts a purple log embed to moderation.logChannelId (if set). */
 async function modLog(guild, { action, target, moderator, reason }) {
-  const id = config.moderation.logChannelId;
+  const id = require('./settings').get(guild.id).logChannelId || config.moderation.logChannelId;
   if (!id) return;
   const channel = guild.channels.cache.get(id) || (await guild.channels.fetch(id).catch(() => null));
   if (!channel?.isTextBased()) return;

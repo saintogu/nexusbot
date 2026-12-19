@@ -37,7 +37,7 @@ function errorEmbed(err, cmd, ctx) {
 
 /** Prefix commands. Returns true if the message was a command (so nothing else should handle it). */
 async function handlePrefix(message) {
-  const prefix = config.prefix || ',';
+  const prefix = require('./settings').prefixFor(message.guild?.id);
   if (!message.guild || message.author.bot || !message.content.startsWith(prefix)) return false;
 
   const tokens = message.content.slice(prefix.length).trim().split(/\s+/).filter(Boolean);
@@ -53,16 +53,16 @@ async function handlePrefix(message) {
     member: message.member,
     user: message.author,
     message,
+    prefix,
     isSlash: false,
     ok(text) { return this.reply({ embeds: [tagged(message.author, text, 'approve')] }); },
     warn(text) { return this.reply({ embeds: [tagged(message.author, text, 'warn')] }); },
+    // like greed: answers go in the channel, not as a reply to your message
     async reply(payload) {
-      const plain = { allowedMentions: { repliedUser: false, parse: [] }, ...payload };
-      const body = v2(plain);
+      const plain = { allowedMentions: { parse: [] }, ...payload };
       try {
-        return await message.reply(body);
+        return await message.channel.send(v2(plain));
       } catch (err) {
-        if (err.code === 50035 || err.code === 10008 || err.code === 160002) return message.channel.send(body); // command message is gone
         if (err.code === 50013 && plain.embeds) {
           console.warn(`[command] no permission to reply in #${message.channel.name}. give my role "Embed Links". trying plain text`);
           return message.channel.send(asText(plain));
