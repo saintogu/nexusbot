@@ -103,6 +103,16 @@ if pm2 describe "$APP_NAME" >/dev/null 2>&1; then
 else
   pm2 start src/index.js --name "$APP_NAME" --max-memory-restart 300M
 fi
+
+# Auto-update from GitHub (only when installed with `git clone`)
+if [ -d .git ] && [ "${AUTO_UPDATE:-true}" != "false" ]; then
+  if pm2 describe "${APP_NAME}-updater" >/dev/null 2>&1; then
+    pm2 restart "${APP_NAME}-updater"
+  else
+    pm2 start autoupdate.sh --name "${APP_NAME}-updater" --interpreter bash
+  fi
+  ok "Auto-update on: changes pushed to GitHub reach this device within ~2 minutes"
+fi
 pm2 save
 
 # Start on boot
