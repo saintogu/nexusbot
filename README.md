@@ -31,7 +31,7 @@ Every command works with the prefix (default `,`, set `prefix` in `config.json`)
 | `,nick <user> [name]` | `,nick <user>` (resets) | manage nicknames |
 | `,addrole <user> <role>` | `,removerole <user> <role>` | manage roles |
 | `,purge <number>` / `,purge all` | | manage messages |
-| `,help [command]`, `,ping`, `,ask <question>` | | everyone |
+| `,help [command]`, `,ping`, `,ver`, `,ask <question>` | | everyone |
 | `,say [channel] <message>`, `,triggers` | | manage messages |
 
 `,purge 10` deletes 10 messages **including your command**. `,purge all` asks for confirmation, then remakes the channel empty (same name, settings and permissions; the channel gets a new ID).

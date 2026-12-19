@@ -17,6 +17,30 @@ const { config } = require('./config');
 const { getHelpReply } = require('./ai');
 const { v2, embed, tagged, sentence, withAuthor, permName, formatDuration, parseDuration } = require('./ui');
 const { ArgError } = require('./args');
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..');
+
+/** Version info from git: 1.0.<number of commits>, when the code last changed, and what changed. */
+function versionInfo() {
+  const pkg = require('../package.json');
+  const [major, minor] = pkg.version.split('.');
+  const git = (...args) => execFileSync('git', args, { cwd: ROOT, timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  try {
+    return {
+      version: `${major}.${minor}.${git('rev-list', '--count', 'HEAD')}`,
+      updated: Number(git('log', '-1', '--format=%ct')),
+      change: git('log', '-1', '--no-merges', '--format=%s'),
+      commit: git('rev-parse', '--short', 'HEAD'),
+    };
+  } catch {
+    // not a git clone (e.g. uploaded to a panel host): fall back to package.json + file dates
+    const updated = Math.floor(fs.statSync(path.join(ROOT, 'src')).mtimeMs / 1000);
+    return { version: pkg.version, updated, change: null, commit: null };
+  }
+}
 
 const MAX_TIMEOUT = 28 * 864e5;
 const DEFAULT_MUTE = 10 * 6e4;
@@ -411,6 +435,25 @@ const commands = [
     args: [], example: 'ping',
     async run(ctx) {
       await ctx.ok(`pong, **${Math.round(ctx.client.ws.ping)}ms**`);
+    },
+  },
+  {
+    name: 'ver', aliases: ['version', 'v'], category: 'other',
+    short: "see which version i'm running",
+    info: 'shows my version, when i was last updated and what changed.',
+    args: [], example: 'ver',
+    async run(ctx) {
+      const v = versionInfo();
+      const lines = [
+        `**Version:** \`${v.version}\``,
+        `**Updated:** <t:${v.updated}:R> (<t:${v.updated}:f>)`,
+      ];
+      if (v.change) lines.push(`**Change:** ${v.change}`);
+      if (v.commit) lines.push(`**Commit:** \`${v.commit}\``);
+      lines.push(`**Online since:** <t:${Math.floor(ctx.client.readyTimestamp / 1000)}:R>`);
+      const box = embed(lines.join('\n'), `${ctx.client.user.username.toLowerCase()} version`)
+        .setThumbnail(ctx.client.user.displayAvatarURL?.() || null);
+      await ctx.reply({ embeds: [box] });
     },
   },
   {
