@@ -2,7 +2,7 @@
 //   npm run deploy
 const { REST, Routes } = require('discord.js');
 require('./config');
-const { commands } = require('./commands');
+const { slashData } = require('./commands');
 
 const { DISCORD_TOKEN, CLIENT_ID, GUILD_ID } = process.env;
 if (!DISCORD_TOKEN || !CLIENT_ID) {
@@ -11,7 +11,7 @@ if (!DISCORD_TOKEN || !CLIENT_ID) {
 }
 
 const rest = new REST().setToken(DISCORD_TOKEN);
-const body = commands.map((c) => c.data.toJSON());
+const body = slashData();
 
 (async () => {
   // GUILD_ID set = instant update in that server. Empty = global (can take up to an hour).

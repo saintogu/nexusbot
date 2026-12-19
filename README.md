@@ -16,6 +16,42 @@ Every message goes through two steps:
 
 ## Commands
 
+Every command works with the prefix (default `,`, set `prefix` in `config.json`) and as a slash command. Replies are purple embeds (`embedColor`). Use the wrong format and the bot shows the right usage. `,help` shows everything, with a **select command** menu.
+
+| Command | Opposite | Who can use it |
+|---|---|---|
+| `,ban <user> [reason]` | `,unban <user id> [reason]` | ban members |
+| `,kick <user> [reason]` | (they can rejoin) | kick members |
+| `,mute <user> [time] [reason]` (10m, 2h, 1d; default 10m) | `,unmute <user>` | moderate members |
+| `,warn <user> <reason>` | `,unwarn <user> <number>` | moderate members |
+| `,warnings <user>` | `,clearwarns <user>` | moderate members |
+| `,lock [channel]` | `,unlock [channel]` | manage channels |
+| `,hide [channel]` | `,unhide [channel]` | manage channels |
+| `,slowmode <time>` | `,slowmode off` | manage channels |
+| `,nick <user> [name]` | `,nick <user>` (resets) | manage nicknames |
+| `,addrole <user> <role>` | `,removerole <user> <role>` | manage roles |
+| `,purge <number>` / `,purge all` | | manage messages |
+| `,help [command]`, `,ping`, `,ask <question>` | | everyone |
+| `,say [channel] <message>`, `,triggers` | | manage messages |
+
+`,purge 10` deletes 10 messages **including your command**. `,purge all` asks for confirmation, then remakes the channel empty (same name, settings and permissions; the channel gets a new ID).
+
+**AutoMod**, and **AI auto-responses** that read chat and help people who are stuck.
+
+## How auto-response works
+
+Every message goes through two steps:
+
+0. **Questions about the project** (they contain a word from `ai.alwaysAnswerKeywords`, e.g. "nexus"): when an AI key is set, the AI answers them using `knowledge.md` as its source and reasons through the answer.
+1. **Keyword triggers** (free and instant), set in `config.json` → `triggers`.
+   A trigger fires when the message has **all** the words in `all` and **at least one** of the words in `any`.
+   Example: `"how do I install nexus"` has `install` and `nexus`, so the bot posts the install reply.
+2. **AI fallback (Gemini by default, free).** If no trigger matched and the message looks like a question, the AI reads it plus the last few messages and decides whether the person needs help. It replies **only** when it can answer from `knowledge.md`, so normal chat gets no reply.
+
+👉 **Put your real FAQ, install steps and links in `knowledge.md`.** The AI only answers from that file.
+
+## Commands
+
 | Command | Who can use it | What it does |
 |---|---|---|
 | `/ban` `/unban` | Ban Members | Ban or unban (can delete up to 7 days of messages) |
