@@ -36,34 +36,6 @@ Every command works with the prefix (default `,`, set `prefix` in `config.json`)
 
 `,purge 10` deletes 10 messages **including your command**. `,purge all` asks for confirmation, then remakes the channel empty (same name, settings and permissions; the channel gets a new ID).
 
-**AutoMod**, and **AI auto-responses** that read chat and help people who are stuck.
-
-## How auto-response works
-
-Every message goes through two steps:
-
-0. **Questions about the project** (they contain a word from `ai.alwaysAnswerKeywords`, e.g. "nexus"): when an AI key is set, the AI answers them using `knowledge.md` as its source and reasons through the answer.
-1. **Keyword triggers** (free and instant), set in `config.json` → `triggers`.
-   A trigger fires when the message has **all** the words in `all` and **at least one** of the words in `any`.
-   Example: `"how do I install nexus"` has `install` and `nexus`, so the bot posts the install reply.
-2. **AI fallback (Gemini by default, free).** If no trigger matched and the message looks like a question, the AI reads it plus the last few messages and decides whether the person needs help. It replies **only** when it can answer from `knowledge.md`, so normal chat gets no reply.
-
-👉 **Put your real FAQ, install steps and links in `knowledge.md`.** The AI only answers from that file.
-
-## Commands
-
-| Command | Who can use it | What it does |
-|---|---|---|
-| `/ban` `/unban` | Ban Members | Ban or unban (can delete up to 7 days of messages) |
-| `/kick` | Kick Members | Kick |
-| `/timeout` `/untimeout` | Moderate Members | Mute for N minutes |
-| `/warn` `/warnings` `/clearwarnings` | Moderate Members | Warning system (saved in `data/warnings.json`) |
-| `/purge` | Manage Messages | Bulk delete 1–100 messages, optionally from one user |
-| `/slowmode` `/lock` `/unlock` | Manage Channels | Channel controls |
-| `/say` | Manage Messages | Bot posts a message |
-| `/triggers` | Manage Messages | List the auto-response triggers |
-| `/ask` | Everyone | Ask the AI directly |
-
 **AutoMod** (staff with Manage Messages are skipped): blocked words, Discord invite links, and spam (times the user out). Actions are posted to `moderation.logChannelId` if you set it.
 
 ## Setup
