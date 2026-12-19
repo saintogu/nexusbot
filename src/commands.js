@@ -219,8 +219,9 @@ async function helpHome(ctx, page = 'home', ownerId = ctx.user.id) {
 
   const mod = MODULES.find((m) => m.id === page);
   if (mod) {
-    const list = commands.filter((c) => c.category === mod.id).map((c) => `\`${c.name}\` ${sentence(c.short)}`);
-    box.addTextDisplayComponents(textBox(`### ${icon(mod.id)} ${mod.label}\n${list.join('\n')}`));
+    // command names as a row of tags, A-Z (use ,help <name> for what each one does)
+    const names = commands.filter((c) => c.category === mod.id).map((c) => c.name).sort();
+    box.addTextDisplayComponents(textBox(`### ${icon(mod.id)} ${mod.label}\n${names.map((n) => `\`${n}\``).join(' ')}`));
   } else {
     box.addTextDisplayComponents(textBox([
       `${icon('prefix')} Prefix \`${p}\``,
