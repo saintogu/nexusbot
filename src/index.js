@@ -21,9 +21,29 @@ const client = new Client({
 
 const byName = new Collection(commands.map((c) => [c.data.name, c]));
 
-client.once(Events.ClientReady, (c) => {
+client.once(Events.ClientReady, async (c) => {
   console.log(`✅ Logged in as ${c.user.tag}`);
+
+  // Register slash commands on startup, so hosts without a shell (bot-hosting.net etc.) need no extra step.
+  // Set AUTO_DEPLOY_COMMANDS=false in .env to turn this off.
+  if (process.env.AUTO_DEPLOY_COMMANDS === 'false') return;
+  const body = commands.map((cmd) => cmd.data.toJSON());
+  const guildId = process.env.GUILD_ID;
+  try {
+    if (guildId) {
+      const guild = await c.guilds.fetch(guildId);
+      await guild.commands.set(body);
+      console.log(`✅ Registered ${body.length} slash commands in ${guild.name}`);
+    } else {
+      await c.application.commands.set(body);
+      console.log(`✅ Registered ${body.length} slash commands globally (can take up to an hour to show)`);
+    }
+  } catch (err) {
+    console.error('❌ Could not register slash commands:', err.message);
+  }
 });
+
+client.on(Events.Error, (err) => console.error('Discord client error:', err.message));
 
 client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isChatInputCommand()) return;
@@ -49,4 +69,10 @@ client.on(Events.MessageCreate, async (message) => {
   }
 });
 
-client.login(process.env.DISCORD_TOKEN);
+client.login(process.env.DISCORD_TOKEN).catch((err) => {
+  if (err.code === 'TokenInvalid') console.error('❌ Discord rejected DISCORD_TOKEN. Reset it in the Developer Portal (Bot tab) and update .env.');
+  else if (String(err.message).includes('disallowed intents'))
+    console.error('❌ Turn on "Server Members Intent" and "Message Content Intent" in the Developer Portal → Bot tab, then Save.');
+  else console.error('❌ Login failed:', err.message);
+  process.exit(1);
+});
