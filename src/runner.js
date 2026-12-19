@@ -5,6 +5,18 @@ const { findCommand, usageOf } = require('./commands');
 const { parsePrefix, parseSlash, UsageError, ArgError } = require('./args');
 const { embed, permName } = require('./ui');
 
+/** The same message as plain text, for channels where the bot can't post embeds. */
+function asText(payload) {
+  const parts = [];
+  for (const e of payload.embeds || []) {
+    const d = e.data || e;
+    if (d.title) parts.push(`**${d.title}**`);
+    if (d.description) parts.push(d.description);
+    for (const f of d.fields || []) parts.push(`**${f.name}**\n${f.value}`);
+  }
+  return { content: parts.join('\n').slice(0, 2000) || '...', allowedMentions: payload.allowedMentions, components: payload.components };
+}
+
 function errorEmbed(err, cmd, prefix) {
   if (err instanceof UsageError) {
     const e = embed('```' + usageOf(cmd, prefix) + '```', 'invalid usage');
@@ -42,7 +54,16 @@ async function handlePrefix(message) {
     isSlash: false,
     async reply(payload) {
       const body = { allowedMentions: { repliedUser: false, parse: [] }, ...payload };
-      return message.reply(body).catch(() => message.channel.send(body));
+      try {
+        return await message.reply(body);
+      } catch (err) {
+        if (err.code === 50035 || err.code === 10008 || err.code === 160002) return message.channel.send(body); // command message is gone
+        if (err.code === 50013 && body.embeds) {
+          console.warn(`[command] no permission to send embeds in #${message.channel.name}. give my role "Embed Links". sending plain text`);
+          return message.channel.send(asText(body));
+        }
+        throw err;
+      }
     },
   };
 
@@ -53,7 +74,9 @@ async function handlePrefix(message) {
     const args = await parsePrefix(ctx, cmd.args, tokens);
     await cmd.run(ctx, args);
   } catch (err) {
-    await ctx.reply({ embeds: [errorEmbed(err, cmd, prefix)] }).catch(() => {});
+    await ctx.reply({ embeds: [errorEmbed(err, cmd, prefix)] }).catch((e) => {
+      console.error(`[command] couldn't reply in #${message.channel.name}:`, e.code || '', e.message);
+    });
   }
   return true;
 }
