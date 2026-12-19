@@ -15,7 +15,7 @@ const store = require('./store');
 const { modLog } = require('./modlog');
 const { config } = require('./config');
 const { getHelpReply } = require('./ai');
-const { embed, permName, formatDuration, parseDuration } = require('./ui');
+const { embed, tagged, withAuthor, permName, formatDuration, parseDuration } = require('./ui');
 const { ArgError } = require('./args');
 
 const MAX_TIMEOUT = 28 * 864e5;
@@ -46,6 +46,7 @@ function canUseRole(ctx, role) {
 }
 
 const reasonText = (r) => r || 'no reason given';
+const forReason = (r) => (r ? ` for ${r}` : '');
 const who = (user) => `**${user.username}**`;
 
 // ------------------------------------------------------------------ purge helpers
@@ -75,7 +76,7 @@ async function purgeAll(ctx) {
   );
   const msg = await ctx.reply({
     embeds: [embed(
-      `this deletes every message in ${channel}.\n` +
+      `${ctx.user}: this deletes every message in ${channel}.\n` +
       'the channel gets remade with the same name, settings and permissions, so it will just be empty after.\n\n' +
       'you have 30 seconds to confirm.',
       'purge all',
@@ -90,17 +91,17 @@ async function purgeAll(ctx) {
   }).catch(() => null);
 
   if (!click) {
-    return msg.edit({ embeds: [embed('timed out, nothing was deleted', 'purge all')], components: [] }).catch(() => {});
+    return msg.edit({ embeds: [tagged(ctx.user, 'timed out, nothing was deleted')], components: [] }).catch(() => {});
   }
   if (click.customId === 'purgeall:no') {
-    return click.update({ embeds: [embed('cancelled, nothing was deleted', 'purge all')], components: [] });
+    return click.update({ embeds: [tagged(ctx.user, 'cancelled, nothing was deleted')], components: [] });
   }
 
-  await click.update({ embeds: [embed('clearing the channel...', 'purge all')], components: [] });
+  await click.update({ embeds: [tagged(ctx.user, 'clearing the channel...')], components: [] });
   const fresh = await channel.clone({ reason: `purge all by ${ctx.user.username}` });
   await fresh.setPosition(channel.position).catch(() => {});
   await channel.delete(`purge all by ${ctx.user.username}`);
-  await fresh.send({ embeds: [embed(`this channel was cleared by ${ctx.user}`)], allowedMentions: { parse: [] } });
+  await fresh.send({ embeds: [tagged(ctx.user, 'cleared this channel')], allowedMentions: { parse: [] } });
   modLog(ctx.guild, { action: `purge all in #${fresh.name}`, moderator: ctx.user });
 }
 
@@ -112,24 +113,34 @@ function categoryList(cat) {
 
 function helpHome(ctx) {
   const name = ctx.client.user.username.toLowerCase();
-  return embed(
+  return withAuthor(embed(
     `hey, i'm ${name}. i hang out in the ${config.projectName.toLowerCase()} server, answer questions about the app when people get stuck, ` +
     'and give the mods a few tools to keep things tidy.\n\n' +
     `you can use my commands with \`${config.prefix}\` in front (like \`${config.prefix}ban\`) or as slash commands.`,
     `${name} help`,
-  ).addFields(
+  ), ctx.user).addFields(
     { name: 'moderation', value: categoryList('moderation') },
     { name: 'other', value: categoryList('other') },
   ).setFooter({ text: 'pick a command from the menu below to see how it works' });
 }
 
+/** "command: ban" page: short info, then syntax + example in one code block. */
+function usageEmbed(ctx, cmd, prefix) {
+  const p = prefix ?? (ctx.isSlash ? '/' : config.prefix);
+  const block = [`syntax: ${usageOf(cmd, p)}`];
+  if (cmd.example) block.push(`example: ${p}${cmd.example}`);
+  return embed(`${cmd.info}\n\`\`\`\n${block.join('\n')}\n\`\`\``, `command: ${cmd.name}`)
+    .setAuthor({ name: `${ctx.client.user.username.toLowerCase()} help`, iconURL: ctx.client.user.displayAvatarURL?.() });
+}
+
 function helpFor(ctx, cmd) {
-  const p = ctx.isSlash ? '/' : config.prefix;
-  const e = embed(cmd.info, `${p}${cmd.name}`).addFields({ name: 'usage', value: '```' + usageOf(cmd, p) + '```' });
-  if (cmd.example) e.addFields({ name: 'example', value: '```' + p + cmd.example + '```' });
-  if (cmd.aliases?.length) e.addFields({ name: 'also works as', value: cmd.aliases.map((a) => `\`${p}${a}\``).join(' '), inline: true });
-  e.addFields({ name: 'who can use it', value: cmd.perms ? `people with ${permName(cmd.perms)}` : 'everyone', inline: true });
-  return e.setFooter({ text: '<> means you have to fill it in, [] means you can leave it out' });
+  return usageEmbed(ctx, cmd)
+    .addFields(
+      { name: 'aliases', value: cmd.aliases?.length ? cmd.aliases.join(', ') : 'none', inline: true },
+      { name: 'parameters', value: cmd.args.length ? cmd.args.map((a) => a.name).join(', ') : 'none', inline: true },
+      { name: 'information', value: cmd.perms ? `needs ${permName(cmd.perms)}` : 'anyone can use it', inline: true },
+    )
+    .setFooter({ text: `module: ${cmd.category}  ·  <> required, [] optional` });
 }
 
 function helpMenu(selected) {
@@ -150,7 +161,7 @@ async function showHelp(ctx, start) {
   const collector = msg.createMessageComponentCollector({ componentType: ComponentType.StringSelect, time: 5 * 60_000 });
   collector.on('collect', async (i) => {
     if (i.user.id !== ctx.user.id) {
-      return i.reply({ embeds: [embed(`this menu belongs to ${ctx.user.username}. use \`${config.prefix}help\` to get your own`)], flags: MessageFlags.Ephemeral });
+      return i.reply({ embeds: [tagged(i.user, `this menu belongs to **${ctx.user.username}**, use \`${config.prefix}help\` to get your own`)], flags: MessageFlags.Ephemeral });
     }
     const value = i.values[0];
     const cmd = commands.find((c) => c.name === value);
@@ -176,7 +187,7 @@ const commands = [
     async run(ctx, a) {
       canActOn(ctx, a.user.member, 'ban');
       await ctx.guild.members.ban(a.user.user.id, { reason: `${reasonText(a.reason)} (by ${ctx.user.username})` });
-      await ctx.reply({ embeds: [embed(`banned ${who(a.user.user)}\nreason: ${reasonText(a.reason)}`)] });
+      await ctx.ok(`banned ${who(a.user.user)}${forReason(a.reason)}`);
       modLog(ctx.guild, { action: 'ban', target: a.user.user, moderator: ctx.user, reason: a.reason });
     },
   },
@@ -189,7 +200,7 @@ const commands = [
       const ban = await ctx.guild.bans.fetch(a.user.user.id).catch(() => null);
       if (!ban) throw new ArgError(`${a.user.user.username} isn't banned`);
       await ctx.guild.members.unban(a.user.user.id, `${reasonText(a.reason)} (by ${ctx.user.username})`);
-      await ctx.reply({ embeds: [embed(`unbanned ${who(a.user.user)}\nreason: ${reasonText(a.reason)}`)] });
+      await ctx.ok(`unbanned ${who(a.user.user)}${forReason(a.reason)}`);
       modLog(ctx.guild, { action: 'unban', target: a.user.user, moderator: ctx.user, reason: a.reason });
     },
   },
@@ -201,7 +212,7 @@ const commands = [
     async run(ctx, a) {
       canActOn(ctx, a.user.member, 'kick');
       await a.user.member.kick(`${reasonText(a.reason)} (by ${ctx.user.username})`);
-      await ctx.reply({ embeds: [embed(`kicked ${who(a.user.user)}\nreason: ${reasonText(a.reason)}`)] });
+      await ctx.ok(`kicked ${who(a.user.user)}${forReason(a.reason)}`);
       modLog(ctx.guild, { action: 'kick', target: a.user.user, moderator: ctx.user, reason: a.reason });
     },
   },
@@ -216,7 +227,7 @@ const commands = [
       const ms = a.time || DEFAULT_MUTE;
       if (ms > MAX_TIMEOUT) throw new ArgError('discord only allows up to 28 days');
       await a.user.member.timeout(ms, `${reasonText(a.reason)} (by ${ctx.user.username})`);
-      await ctx.reply({ embeds: [embed(`muted ${who(a.user.user)} for ${formatDuration(ms)}\nreason: ${reasonText(a.reason)}`)] });
+      await ctx.ok(`muted ${who(a.user.user)} for **${formatDuration(ms)}**${a.reason ? ` (${a.reason})` : ''}`);
       modLog(ctx.guild, { action: `mute (${formatDuration(ms)})`, target: a.user.user, moderator: ctx.user, reason: a.reason });
     },
   },
@@ -229,7 +240,7 @@ const commands = [
       if (!a.user.member.isCommunicationDisabled()) throw new ArgError(`${a.user.user.username} isn't muted`);
       canActOn(ctx, a.user.member, 'unmute');
       await a.user.member.timeout(null, `${reasonText(a.reason)} (by ${ctx.user.username})`);
-      await ctx.reply({ embeds: [embed(`unmuted ${who(a.user.user)}`)] });
+      await ctx.ok(`unmuted ${who(a.user.user)}`);
       modLog(ctx.guild, { action: 'unmute', target: a.user.user, moderator: ctx.user, reason: a.reason });
     },
   },
@@ -241,8 +252,8 @@ const commands = [
     async run(ctx, a) {
       if (a.user.member) canActOn(ctx, a.user.member, 'warn');
       const count = store.addWarning(ctx.guild.id, a.user.user.id, ctx.user.id, a.reason);
-      await ctx.reply({ embeds: [embed(`warned ${who(a.user.user)}, that's warning ${count}\nreason: ${a.reason}`)] });
-      a.user.user.send({ embeds: [embed(`you got a warning in **${ctx.guild.name}**\nreason: ${a.reason}`)] }).catch(() => {});
+      await ctx.ok(`warned ${who(a.user.user)} for ${a.reason}, that's warning \`${count}\``);
+      a.user.user.send({ embeds: [embed(`you got a warning in **${ctx.guild.name}** for ${a.reason}`)] }).catch(() => {});
       modLog(ctx.guild, { action: `warn #${count}`, target: a.user.user, moderator: ctx.user, reason: a.reason });
     },
   },
@@ -255,7 +266,7 @@ const commands = [
     async run(ctx, a) {
       const removed = store.removeWarning(ctx.guild.id, a.user.user.id, a.number);
       if (!removed) throw new ArgError(`${a.user.user.username} doesn't have a warning number ${a.number}`);
-      await ctx.reply({ embeds: [embed(`removed warning ${a.number} from ${who(a.user.user)}\nit was: ${removed.reason}`)] });
+      await ctx.ok(`removed warning \`${a.number}\` from ${who(a.user.user)} (${removed.reason})`);
       modLog(ctx.guild, { action: `unwarn #${a.number}`, target: a.user.user, moderator: ctx.user, reason: removed.reason });
     },
   },
@@ -266,9 +277,10 @@ const commands = [
     args: [user()], example: 'warnings @tom',
     async run(ctx, a) {
       const list = store.getWarnings(ctx.guild.id, a.user.user.id);
-      if (!list.length) return ctx.reply({ embeds: [embed(`${who(a.user.user)} has no warnings`)] });
-      const lines = list.map((w, n) => `**${n + 1}.** ${w.reason}\nby <@${w.modId}> <t:${Math.floor(w.at / 1000)}:R>`);
-      return ctx.reply({ embeds: [embed(lines.join('\n\n').slice(0, 4000), `warnings for ${a.user.user.username}`)] });
+      if (!list.length) return ctx.ok(`${who(a.user.user)} has no warnings`);
+      const lines = list.map((w, n) => `\`${n + 1}\` ${w.reason} - by <@${w.modId}> <t:${Math.floor(w.at / 1000)}:R>`);
+      return ctx.reply({ embeds: [withAuthor(embed(lines.join('\n').slice(0, 4000), `warnings for ${a.user.user.username}`), ctx.user)
+        .setFooter({ text: `${list.length} warning${list.length === 1 ? '' : 's'}` })] });
     },
   },
   {
@@ -278,7 +290,7 @@ const commands = [
     args: [user()], example: 'clearwarns @tom',
     async run(ctx, a) {
       const n = store.clearWarnings(ctx.guild.id, a.user.user.id);
-      await ctx.reply({ embeds: [embed(n ? `cleared ${n} warning${n === 1 ? '' : 's'} from ${who(a.user.user)}` : `${who(a.user.user)} had no warnings`)] });
+      await ctx.ok(n ? `cleared **${n}** warning${n === 1 ? '' : 's'} from ${who(a.user.user)}` : `${who(a.user.user)} had no warnings`);
       if (n) modLog(ctx.guild, { action: 'clear warnings', target: a.user.user, moderator: ctx.user });
     },
   },
@@ -298,9 +310,9 @@ const commands = [
       if (ctx.isSlash) await ctx.interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const { deleted, tooOld } = await deleteRecent(ctx.channel, n);
       const text = `deleted ${deleted} message${deleted === 1 ? '' : 's'}` + (tooOld ? '\nsome were older than 2 weeks, so i skipped those' : '');
-      if (ctx.isSlash) await ctx.interaction.editReply({ embeds: [embed(text)] });
+      if (ctx.isSlash) await ctx.interaction.editReply({ embeds: [tagged(ctx.user, text)] });
       else {
-        const note = await ctx.channel.send({ embeds: [embed(text)] });
+        const note = await ctx.channel.send({ embeds: [tagged(ctx.user, text)], allowedMentions: { parse: [] } });
         setTimeout(() => note.delete().catch(() => {}), 4000);
       }
       modLog(ctx.guild, { action: `purge ${deleted} in #${ctx.channel.name}`, moderator: ctx.user });
@@ -314,7 +326,7 @@ const commands = [
     async run(ctx, a) {
       const ch = a.channel || ctx.channel;
       await ch.permissionOverwrites.edit(ctx.guild.roles.everyone, { SendMessages: false }, { reason: reasonText(a.reason) });
-      await ctx.reply({ embeds: [embed(`locked ${ch}`)] });
+      await ctx.ok(`locked ${ch}`);
       modLog(ctx.guild, { action: `lock #${ch.name}`, moderator: ctx.user, reason: a.reason });
     },
   },
@@ -326,7 +338,7 @@ const commands = [
     async run(ctx, a) {
       const ch = a.channel || ctx.channel;
       await ch.permissionOverwrites.edit(ctx.guild.roles.everyone, { SendMessages: null }, { reason: reasonText(a.reason) });
-      await ctx.reply({ embeds: [embed(`unlocked ${ch}`)] });
+      await ctx.ok(`unlocked ${ch}`);
       modLog(ctx.guild, { action: `unlock #${ch.name}`, moderator: ctx.user, reason: a.reason });
     },
   },
@@ -338,7 +350,7 @@ const commands = [
     async run(ctx, a) {
       const ch = a.channel || ctx.channel;
       await ch.permissionOverwrites.edit(ctx.guild.roles.everyone, { ViewChannel: false }, { reason: reasonText(a.reason) });
-      await ctx.reply({ embeds: [embed(`hid ${ch}`)] });
+      await ctx.ok(`hid ${ch}`);
       modLog(ctx.guild, { action: `hide #${ch.name}`, moderator: ctx.user, reason: a.reason });
     },
   },
@@ -350,7 +362,7 @@ const commands = [
     async run(ctx, a) {
       const ch = a.channel || ctx.channel;
       await ch.permissionOverwrites.edit(ctx.guild.roles.everyone, { ViewChannel: null }, { reason: reasonText(a.reason) });
-      await ctx.reply({ embeds: [embed(`${ch} is visible again`)] });
+      await ctx.ok(`${ch} is visible again`);
       modLog(ctx.guild, { action: `unhide #${ch.name}`, moderator: ctx.user, reason: a.reason });
     },
   },
@@ -371,7 +383,7 @@ const commands = [
       }
       if (secs > 21600) throw new ArgError('slowmode can be 6 hours at most');
       await ctx.channel.setRateLimitPerUser(secs);
-      await ctx.reply({ embeds: [embed(secs ? `slowmode is now ${formatDuration(secs * 1000)}` : 'slowmode is off')] });
+      await ctx.ok(secs ? `set slowmode to **${formatDuration(secs * 1000)}**` : 'turned slowmode off');
     },
   },
   {
@@ -384,7 +396,7 @@ const commands = [
       if (a.user.member.id !== ctx.user.id) canActOn(ctx, a.user.member, 'rename');
       if (a.name && a.name.length > 32) throw new ArgError('nicknames can be 32 characters at most');
       await a.user.member.setNickname(a.name || null, `by ${ctx.user.username}`);
-      await ctx.reply({ embeds: [embed(a.name ? `changed ${who(a.user.user)}'s nickname to ${a.name}` : `reset ${who(a.user.user)}'s nickname`)] });
+      await ctx.ok(a.name ? `changed ${who(a.user.user)}'s nickname to **${a.name}**` : `reset ${who(a.user.user)}'s nickname`);
     },
   },
   {
@@ -396,7 +408,7 @@ const commands = [
       canUseRole(ctx, a.role);
       if (a.user.member.roles.cache.has(a.role.id)) throw new ArgError(`${a.user.user.username} already has ${a.role.name}`);
       await a.user.member.roles.add(a.role, `by ${ctx.user.username}`);
-      await ctx.reply({ embeds: [embed(`gave ${who(a.user.user)} the ${a.role} role`)], allowedMentions: { parse: [] } });
+      await ctx.ok(`gave ${a.role} to ${who(a.user.user)}`);
       modLog(ctx.guild, { action: `add role ${a.role.name}`, target: a.user.user, moderator: ctx.user });
     },
   },
@@ -409,7 +421,7 @@ const commands = [
       canUseRole(ctx, a.role);
       if (!a.user.member.roles.cache.has(a.role.id)) throw new ArgError(`${a.user.user.username} doesn't have ${a.role.name}`);
       await a.user.member.roles.remove(a.role, `by ${ctx.user.username}`);
-      await ctx.reply({ embeds: [embed(`took the ${a.role} role from ${who(a.user.user)}`)], allowedMentions: { parse: [] } });
+      await ctx.ok(`removed ${a.role} from ${who(a.user.user)}`);
       modLog(ctx.guild, { action: `remove role ${a.role.name}`, target: a.user.user, moderator: ctx.user });
     },
   },
@@ -435,7 +447,7 @@ const commands = [
     info: 'shows how fast i can talk to discord right now.',
     args: [], example: 'ping',
     async run(ctx) {
-      await ctx.reply({ embeds: [embed(`pong, ${Math.round(ctx.client.ws.ping)}ms`)] });
+      await ctx.ok(`pong, **${Math.round(ctx.client.ws.ping)}ms**`);
     },
   },
   {
@@ -447,7 +459,7 @@ const commands = [
       if (ctx.isSlash) await ctx.interaction.deferReply();
       const answer = await getHelpReply(`${ctx.user.username}: ${a.question}`, [], { direct: true, noFallback: true });
       const text = answer || "i'm not sure about that one. a helper or mod will get back to you";
-      const payload = { embeds: [embed(text)], allowedMentions: { parse: [] } };
+      const payload = { embeds: [tagged(ctx.user, text)], allowedMentions: { parse: [] } };
       return ctx.isSlash ? ctx.interaction.editReply(payload) : ctx.reply(payload);
     },
   },
@@ -459,7 +471,7 @@ const commands = [
     async run(ctx, a) {
       const ch = a.channel || ctx.channel;
       await ch.send({ content: a.message, allowedMentions: { parse: [] } });
-      if (ctx.isSlash) await ctx.interaction.reply({ embeds: [embed(`sent in ${ch}`)], flags: MessageFlags.Ephemeral });
+      if (ctx.isSlash) await ctx.interaction.reply({ embeds: [tagged(ctx.user, `sent in ${ch}`)], flags: MessageFlags.Ephemeral });
       else ctx.message.delete().catch(() => {});
     },
   },
@@ -473,9 +485,9 @@ const commands = [
         const parts = [];
         if (t.all?.length) parts.push(`needs all of: ${t.all.join(', ')}`);
         if (t.any?.length) parts.push(`and one of: ${t.any.join(', ')}`);
-        return `**${t.name}**\n${parts.join('\n')}`;
+        return `\`${config.triggers.indexOf(t) + 1}\` **${t.name}**\n${parts.join('\n')}`;
       });
-      await ctx.reply({ embeds: [embed(lines.join('\n\n').slice(0, 4000) || 'no triggers set up', 'auto replies')] });
+      await ctx.reply({ embeds: [withAuthor(embed(lines.join('\n\n').slice(0, 4000) || 'no triggers set up', 'auto replies'), ctx.user)] });
     },
   },
 ];
@@ -518,4 +530,4 @@ function toSlash(cmd) {
 
 const slashData = () => commands.map((c) => toSlash(c).toJSON());
 
-module.exports = { commands, findCommand, usageOf, slashData, helpFor };
+module.exports = { commands, findCommand, usageOf, slashData, helpFor, usageEmbed };

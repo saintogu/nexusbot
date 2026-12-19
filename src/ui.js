@@ -15,6 +15,16 @@ function embed(desc, title) {
   return e;
 }
 
+/** One-line reply that tags the person: "@mod: banned **tom**" */
+function tagged(user, text) {
+  return embed(`${user}: ${text}`);
+}
+
+/** Embed with the person's name and avatar on top (for lists and help pages). */
+function withAuthor(e, user) {
+  return e.setAuthor({ name: user.displayName || user.username, iconURL: user.displayAvatarURL?.() });
+}
+
 /** "BanMembers" -> "ban members" */
 function permName(flag) {
   const names = new PermissionsBitField(flag).toArray();
@@ -44,4 +54,4 @@ function formatDuration(ms) {
   return `${Math.round(ms / 1000)} seconds`;
 }
 
-module.exports = { embed, color, permName, parseDuration, formatDuration };
+module.exports = { embed, tagged, withAuthor, color, permName, parseDuration, formatDuration };
