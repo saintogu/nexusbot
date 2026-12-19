@@ -57,6 +57,21 @@ Every message goes through two steps:
 
 Restart the bot after editing `config.json`. `knowledge.md` is re-read on every AI call.
 
-## Hosting
+## Hosting 24/7 (free)
 
-The bot has to stay running. Options: your own PC, a VPS, or hosts like Railway or a Raspberry Pi (`npm start`, or `pm2 start src/index.js`).
+On a free Linux server (Oracle Cloud Always Free, Google Cloud e2-micro, a Raspberry Pi, or an old PC running Ubuntu):
+
+```bash
+git clone https://github.com/saintogu/nexusbot.git
+cd nexusbot
+bash setup.sh
+```
+
+`setup.sh` installs Node.js, adds swap on low-RAM servers, installs dependencies, asks for your tokens (saved to `.env`), registers the slash commands, and starts the bot with **pm2** so it keeps running, restarts if it crashes, and starts again after a reboot. You can run it again safely.
+
+| Command | What it does |
+|---|---|
+| `pm2 logs nexusbot` | Watch the bot's output |
+| `pm2 status` | Check it's online |
+| `pm2 restart nexusbot` | Restart after editing `config.json` |
+| `bash update.sh` | Pull the latest code from GitHub and restart |
