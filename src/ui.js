@@ -1,6 +1,10 @@
 // Shared look for every command reply (styled like the bleed bot):
 // green = done, yellow = warning/error, purple = info. Sentence case, small icon in front.
-const { EmbedBuilder, PermissionsBitField } = require('discord.js');
+// Everything is built as an embed first, then v2() turns it into a Components V2 container.
+const {
+  EmbedBuilder, PermissionsBitField, MessageFlags,
+  ContainerBuilder, TextDisplayBuilder, SectionBuilder, ThumbnailBuilder, SeparatorBuilder, SeparatorSpacingSize,
+} = require('discord.js');
 const { config } = require('./config');
 
 function color() {
@@ -71,4 +75,65 @@ function formatDuration(ms) {
   return `${Math.round(ms / 1000)} seconds`;
 }
 
-module.exports = { embed, tagged, sentence, withAuthor, color, permName, parseDuration, formatDuration };
+
+// ------------------------------------------------------------------ Components V2
+
+const text = (t) => new TextDisplayBuilder().setContent(t);
+const line = () => new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
+
+/** One embed -> one container with a colored bar. */
+function toContainer(e) {
+  const d = e.data || e;
+  const box = new ContainerBuilder();
+  if (d.color != null) box.setAccentColor(d.color);
+
+  const head = [];
+  if (d.author?.name) head.push(`-# ${d.author.name}`);
+  if (d.title) head.push(`### ${d.title}`);
+  const top = [];
+  if (head.length) top.push(head.join('\n'));
+  if (d.description) top.push(String(d.description).slice(0, 3500));
+
+  const icon = d.author?.icon_url || d.thumbnail?.url;
+  if (top.length && icon) {
+    box.addSectionComponents(new SectionBuilder()
+      .addTextDisplayComponents(...top.map(text))
+      .setThumbnailAccessory(new ThumbnailBuilder().setURL(icon)));
+  } else if (top.length) {
+    box.addTextDisplayComponents(text(top.join('\n')));
+  }
+
+  if (d.fields?.length) {
+    const parts = d.fields.map((f) => {
+      const name = f.name.replace(/\*\*/g, '');
+      const short = f.inline && !f.value.includes('\n') && !f.value.includes('```');
+      return short ? `**${name}:** ${f.value}` : `**${name}**\n${f.value}`;
+    });
+    if (top.length) box.addSeparatorComponents(line());
+    box.addTextDisplayComponents(text(parts.join('\n').slice(0, 3500)));
+  }
+
+  const foot = [d.footer?.text, d.timestamp ? `<t:${Math.floor(Date.parse(d.timestamp) / 1000)}:f>` : null].filter(Boolean);
+  if (foot.length) box.addSeparatorComponents(line()).addTextDisplayComponents(text(`-# ${foot.join('  ·  ')}`));
+  return box;
+}
+
+/**
+ * Turns { embeds, components } into a Components V2 message. Buttons go inside the last box.
+ * Mentions inside the text don't ping anyone unless allowedMentions says so.
+ * Payloads without embeds (plain text) are returned as they are.
+ */
+function v2(payload) {
+  if (!payload?.embeds?.length) return payload;
+  const { embeds, components = [], content, flags, ...rest } = payload;
+  const boxes = embeds.map(toContainer);
+  for (const row of components) boxes[boxes.length - 1].addActionRowComponents(row);
+  return {
+    allowedMentions: { parse: [] },
+    ...rest,
+    components: boxes,
+    flags: Number(flags || 0) | MessageFlags.IsComponentsV2,
+  };
+}
+
+module.exports = { v2, embed, tagged, sentence, withAuthor, color, permName, parseDuration, formatDuration };

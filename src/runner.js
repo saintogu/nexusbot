@@ -3,9 +3,9 @@ const { DiscordAPIError, MessageFlags } = require('discord.js');
 const { config } = require('./config');
 const { findCommand, usageEmbed } = require('./commands');
 const { parsePrefix, parseSlash, UsageError, ArgError } = require('./args');
-const { tagged, permName } = require('./ui');
+const { tagged, permName, v2 } = require('./ui');
 
-/** The same message as plain text, for channels where the bot can't post embeds. */
+/** The same message as plain text, for channels where the bot can't post its normal replies. */
 function asText(payload) {
   const parts = [];
   for (const e of payload.embeds || []) {
@@ -52,14 +52,15 @@ async function handlePrefix(message) {
     ok(text) { return this.reply({ embeds: [tagged(message.author, text, 'approve')] }); },
     warn(text) { return this.reply({ embeds: [tagged(message.author, text, 'warn')] }); },
     async reply(payload) {
-      const body = { allowedMentions: { repliedUser: false, parse: [] }, ...payload };
+      const plain = { allowedMentions: { repliedUser: false, parse: [] }, ...payload };
+      const body = v2(plain);
       try {
         return await message.reply(body);
       } catch (err) {
         if (err.code === 50035 || err.code === 10008 || err.code === 160002) return message.channel.send(body); // command message is gone
-        if (err.code === 50013 && body.embeds) {
-          console.warn(`[command] no permission to send embeds in #${message.channel.name}. give my role "Embed Links". sending plain text`);
-          return message.channel.send(asText(body));
+        if (err.code === 50013 && plain.embeds) {
+          console.warn(`[command] no permission to reply in #${message.channel.name}. give my role "Embed Links". trying plain text`);
+          return message.channel.send(asText(plain));
         }
         throw err;
       }
@@ -96,7 +97,7 @@ async function handleSlash(interaction) {
     ok(text) { return this.reply({ embeds: [tagged(interaction.user, text, 'approve')] }); },
     warn(text) { return this.reply({ embeds: [tagged(interaction.user, text, 'warn')] }); },
     async reply(payload) {
-      const body = { allowedMentions: { parse: [] }, ...payload };
+      const body = v2({ allowedMentions: { parse: [] }, ...payload });
       if (interaction.deferred || interaction.replied) return interaction.editReply(body);
       await interaction.reply(body);
       return interaction.fetchReply();
@@ -110,9 +111,9 @@ async function handleSlash(interaction) {
     const args = await parseSlash(ctx, cmd.args, interaction);
     await cmd.run(ctx, args);
   } catch (err) {
-    const body = { embeds: [errorEmbed(err, cmd, '/', ctx)] };
-    if (interaction.deferred || interaction.replied) await interaction.editReply(body).catch(() => {});
-    else await interaction.reply({ ...body, flags: MessageFlags.Ephemeral }).catch(() => {});
+    const embeds = [errorEmbed(err, cmd, '/', ctx)];
+    if (interaction.deferred || interaction.replied) await interaction.editReply(v2({ embeds })).catch(() => {});
+    else await interaction.reply(v2({ embeds, flags: MessageFlags.Ephemeral })).catch(() => {});
   }
 }
 
