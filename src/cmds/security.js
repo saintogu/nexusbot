@@ -221,31 +221,18 @@ module.exports = [
         return;
       }
 
-      const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType } = require('discord.js');
+      // the buttons are handled in honeypot.js, so they still work if the bot restarts in between
       const { tagged, v2 } = require('../ui');
-      const row = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('honeypot:yes').setLabel('Yes, make it a honeypot').setStyle(ButtonStyle.Danger),
-        new ButtonBuilder().setCustomId('honeypot:no').setLabel('Cancel').setStyle(ButtonStyle.Secondary),
-      );
       const msg = await ctx.reply({
         embeds: [tagged(ctx.user, `this deletes **every** message in ${ctx.channel} and turns it into a trap. anyone who talks here ` +
-          'loses their last 50 messages in the whole server. you have 30 seconds to confirm.', 'warn')],
-        components: [row],
+          'loses their last 50 messages in the whole server. you have 60 seconds to confirm.', 'warn')],
+        components: [honeypot.confirmRow(ctx.user.id)],
       });
-      const click = await msg.awaitMessageComponent({
-        componentType: ComponentType.Button, filter: (i) => i.user.id === ctx.user.id, time: 30_000,
-      }).catch(() => null);
-      if (!click) return msg.edit(v2({ embeds: [tagged(ctx.user, 'timed out, nothing changed', 'warn')] })).catch(() => {});
-      if (click.customId === 'honeypot:no') return click.update(v2({ embeds: [tagged(ctx.user, 'cancelled, nothing changed', 'warn')] }));
-
-      await click.update(v2({ embeds: [tagged(ctx.user, 'setting up the honeypot...')] }));
-      const old = ctx.channel;
-      const fresh = await old.clone({ reason: `honeypot by ${ctx.user.username}` });
-      await fresh.setPosition(old.position).catch(() => {});
-      await old.delete(`honeypot by ${ctx.user.username}`);
-      honeypot.add(ctx.guild.id, fresh.id);
-      await honeypot.postCard(fresh);
-      require('../modlog').modLog(ctx.guild, { action: `honeypot made in #${fresh.name}`, moderator: ctx.user });
+      setTimeout(() => {
+        if (!honeypot.wasAnswered(msg.id)) {
+          msg.edit(v2({ embeds: [tagged(ctx.user, 'timed out, nothing changed', 'warn')] })).catch(() => {});
+        }
+      }, honeypot.CONFIRM_MS);
     },
   },
 ];

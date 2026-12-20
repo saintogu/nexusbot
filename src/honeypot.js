@@ -69,10 +69,50 @@ async function countCatch(channel) {
   if (messageId) await channel.messages.edit(messageId, card(caught + 1)).catch(() => {});
 }
 
-/** The counter button does nothing; just tell Discord the click was seen. */
+const CONFIRM_MS = 60_000;
+const answered = new Set(); // confirm messages someone already clicked
+const confirmRow = (userId) => new ActionRowBuilder().addComponents(
+  new ButtonBuilder().setCustomId(`honeypot:yes:${userId}`).setLabel('Yes, make it a honeypot').setStyle(ButtonStyle.Danger),
+  new ButtonBuilder().setCustomId(`honeypot:no:${userId}`).setLabel('Cancel').setStyle(ButtonStyle.Secondary),
+);
+
+/** Wipes the channel (clone + delete, like purge all) and makes the copy a honeypot. */
+async function setup(channel, user) {
+  const fresh = await channel.clone({ reason: `honeypot by ${user.username}` });
+  await fresh.setPosition(channel.position).catch(() => {});
+  await channel.delete(`honeypot by ${user.username}`);
+  add(channel.guild.id, fresh.id);
+  await postCard(fresh);
+  require('./modlog').modLog(channel.guild, { action: `honeypot made in #${fresh.name}`, moderator: user });
+}
+
+/**
+ * Buttons: the counter (does nothing) and Yes/Cancel from ,honeypot create.
+ * Everything needed is in the button id, so they keep working after a restart.
+ */
 async function handleButton(i) {
-  if (i.customId !== 'honeypot:count') return false;
-  await i.deferUpdate().catch(() => {});
+  if (!i.customId?.startsWith('honeypot:')) return false;
+  const [, kind, ownerId] = i.customId.split(':');
+  const { tagged, v2 } = require('./ui');
+  try {
+    if (kind === 'count' || !ownerId) return void (await i.deferUpdate());
+    if (i.user.id !== ownerId) {
+      return void (await i.reply({ ...v2({ embeds: [tagged(i.user, "that button isn't yours", 'warn')] }), flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral }));
+    }
+    answered.add(i.message.id);
+    if (kind === 'no') return void (await i.update(v2({ embeds: [tagged(i.user, 'cancelled, nothing changed', 'warn')] })));
+    if (Date.now() - i.message.createdTimestamp > CONFIRM_MS) {
+      return void (await i.update(v2({ embeds: [tagged(i.user, 'timed out, nothing changed. run the command again', 'warn')] })));
+    }
+    if (!i.memberPermissions?.has(P.ManageGuild)) {
+      return void (await i.update(v2({ embeds: [tagged(i.user, 'you need the manage server permission for this', 'warn')] })));
+    }
+    if (isHoneypot(i.guild.id, i.channel.id)) return void (await i.deferUpdate());
+    await i.update(v2({ embeds: [tagged(i.user, 'setting up the honeypot...')] }));
+    await setup(i.channel, i.user);
+  } catch (err) {
+    console.error('[honeypot] button failed:', err.message);
+  }
   return true;
 }
 /** purge all remakes a channel with a new id; keep it a honeypot. */
@@ -165,4 +205,6 @@ async function check(message) {
   return true;
 }
 
-module.exports = { check, add, remove, moved, list, isHoneypot, postCard, handleButton };
+const wasAnswered = (id) => answered.has(id);
+
+module.exports = { wasAnswered, check, add, remove, moved, list, isHoneypot, postCard, handleButton, confirmRow, CONFIRM_MS };
