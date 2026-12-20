@@ -49,7 +49,22 @@ async function freeChatReply(message, text) {
   cooldowns.set(message.author.id, Date.now());
   await message.channel.sendTyping().catch(() => {});
   const clean = text.replace(new RegExp(`<@!?${message.client.user.id}>`, 'g'), '').trim() || text;
-  const answer = await getHelpReply(`${message.author.username}: ${clean.slice(0, 1500)}`, await recentChat(message), { freeChat: true });
+  const prompt = `${message.author.username}: ${clean.slice(0, 1500)}`;
+
+  // whitelisted people who could run warn/mute themselves can ask the AI to do it (they confirm first)
+  const ai = require('./aiactions');
+  const tools = message.guild ? ai.allowedActions(message.member) : [];
+  if (tools.length) {
+    const out = await getHelpReply(prompt, await ai.chatWithIds(message), { freeChat: true, tools });
+    if (out?.actions?.length) {
+      const card = await ai.proposal(message, out.text, out.actions);
+      return message.reply({ ...card, allowedMentions: { repliedUser: true, parse: [] } }).catch(() => {});
+    }
+    const text = typeof out === 'string' ? out : out?.text;
+    return reply(message, text || "couldn't get an answer just now, try again in a bit");
+  }
+
+  const answer = await getHelpReply(prompt, await recentChat(message), { freeChat: true });
   return reply(message, answer || "couldn't get an answer just now, try again in a bit");
 }
 

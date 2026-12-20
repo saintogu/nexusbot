@@ -187,7 +187,7 @@ async function getHelpReply(newMessage, context = [], opts = {}) {
   }
   callsToday++;
 
-  if (opts.freeChat) return freeChat(newMessage, context, { url, model, key });
+  if (opts.freeChat) return freeChat(newMessage, context, { url, model, key }, false, opts.tools || null);
 
   const userContent = ['<recent_chat>', ...context, '</recent_chat>', '<new_message>', newMessage, '</new_message>'];
   if (opts.direct) {
@@ -272,47 +272,89 @@ async function getHelpReply(newMessage, context = [], opts = {}) {
 }
 
 /** Normal assistant answer (plain text, no JSON) for config.ai.freeChatUsers. */
-async function freeChat(newMessage, context, { url, model, key }, retried = false) {
+/** The "moderate" tool the AI can call in free chat (the bot asks for a confirm before anything happens). */
+function moderateTool(actions) {
+  return [{
+    type: 'function',
+    function: {
+      name: 'moderate',
+      description: 'Propose a moderation action on server members. Only use it when the person you are talking to clearly ' +
+        'asks you to moderate. Pick the users from the recent chat (their [id:...]) based on what they actually wrote. ' +
+        'A moderator confirms it before anything happens. Call it once per action type.',
+      parameters: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: actions, description: 'what to do' },
+          user_ids: { type: 'array', items: { type: 'string' }, description: 'the numeric user ids from [id:...] in the chat' },
+          reason: { type: 'string', description: 'short reason, use the exact wording the moderator asked for if they gave one' },
+          duration: { type: 'string', description: 'mute length like 10m, 1h, 1d (mute only)' },
+        },
+        required: ['action', 'user_ids', 'reason'],
+      },
+    },
+  }];
+}
+
+/**
+ * Normal assistant answer for whitelisted people (plain text, no JSON).
+ * With tools (a list like ['warn', 'mute']) it returns { text, actions } and the AI may propose moderation.
+ */
+async function freeChat(newMessage, context, { url, model, key }, retried = false, tools = null) {
+  const done = (text, actions = []) => (tools ? { text, actions } : text);
+  const messages = [
+    { role: 'system', content: buildFreeChatPrompt() + (tools ? '\n\nYou can also moderate when asked (see the moderate tool). ' +
+      'Chat lines look like "[id:123] name: text". Only act on what people really wrote; if nobody fits, say so instead of calling the tool.' : '') },
+    { role: 'user', content: ['<recent_chat>', ...context, '</recent_chat>', '<new_message>', newMessage, '</new_message>'].join('\n') },
+  ];
+  const body = { model, max_tokens: 1500, messages };
+  if (tools) body.tools = moderateTool(tools);
   try {
-    const res = await fetch(url, {
+    let res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model,
-        max_tokens: 2000,
-        messages: [
-          { role: 'system', content: buildFreeChatPrompt() },
-          { role: 'user', content: ['<recent_chat>', ...context, '</recent_chat>', '<new_message>', newMessage, '</new_message>'].join('\n') },
-        ],
-      }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(45_000),
     });
     if (!res.ok) {
-      const body = (await res.text()).slice(0, 300);
-      if (res.status === 401 || res.status === 403 || /api key/i.test(body)) {
+      const errText = (await res.text()).slice(0, 300);
+      if (res.status === 401 || res.status === 403 || /api key/i.test(errText)) {
         keyRejected(providerName(key));
-        return "my AI key isn't working right now, check AI_API_KEY in .env";
+        return done("my AI key isn't working right now, check AI_API_KEY in .env");
       }
-      console.error(`[ai] free chat API error ${res.status} (model ${model})`, body);
-      if (res.status === 429) return "i'm being rate limited, try again in a minute";
-      if (res.status === 413) return 'that was too much for the free AI plan at once, try a shorter question';
-      if (!retried && modelProblem(res.status, body)) {
+      console.error(`[ai] free chat API error ${res.status} (model ${model})`, errText);
+      if (res.status === 429) return done("i'm being rate limited, try again in a minute");
+      if (res.status === 413) return done('that was too much for the free AI plan at once, try a shorter question');
+      if (tools && res.status === 400 && /tool|function/i.test(errText)) {
+        console.warn('[ai] this model has no tool support, answering without moderation');
+        return done(await freeChat(newMessage, context, { url, model, key }, retried, null));
+      }
+      if (!retried && modelProblem(res.status, errText)) {
         const next = await discoverModel(url, key);
         if (next && next !== model) {
           console.warn(`[ai] model "${model}" doesn't work, switching to "${next}"`);
           discovered = next;
-          return freeChat(newMessage, context, { url, model: next, key }, true);
+          return freeChat(newMessage, context, { url, model: next, key }, true, tools);
         }
       }
-      return `the AI said no (error ${res.status}). check pm2 logs nexusbot for the details`;
+      return done(`the AI said no (error ${res.status}). check pm2 logs nexusbot for the details`);
     }
-    const data = await res.json();
-    const text = (data.choices?.[0]?.message?.content || '').trim();
-    if (!text) console.warn('[ai] free chat got an empty answer', JSON.stringify(data).slice(0, 300));
-    return text ? text.slice(0, 3800) : null;
+    const msg = (await res.json()).choices?.[0]?.message || {};
+    const text = (msg.content || '').trim().slice(0, 3800);
+    const actions = [];
+    for (const call of msg.tool_calls || []) {
+      if (call.function?.name !== 'moderate') continue;
+      try {
+        const args = JSON.parse(call.function.arguments || '{}');
+        if (tools?.includes(args.action) && Array.isArray(args.user_ids)) {
+          actions.push({ action: args.action, userIds: args.user_ids.map(String).slice(0, 25), reason: String(args.reason || 'no reason given').slice(0, 300), duration: args.duration ? String(args.duration) : null });
+        }
+      } catch { /* bad arguments from the model */ }
+    }
+    if (!text && !actions.length) console.warn('[ai] free chat got an empty answer');
+    return tools ? { text, actions } : (text || null);
   } catch (err) {
     console.error('[ai] free chat failed:', err.message);
-    return err.name === 'TimeoutError' ? 'the AI took too long, try again' : null;
+    return done(err.name === 'TimeoutError' ? 'the AI took too long, try again' : null);
   }
 }
 
