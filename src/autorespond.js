@@ -37,7 +37,8 @@ function looksLikeQuestion(text) {
 
 async function handleAutoRespond(message) {
   const ar = config.autoRespond;
-  if (!ar.enabled) return;
+  const here = message.guild ? require('./settings').get(message.guild.id).autoRespond : null;
+  if (!(here ?? ar.enabled)) return; // ,autorespond on/off wins over config.json
   if (message.author.bot && !ar.replyToBots) return;
   if (ar.channels.length && !ar.channels.includes(message.channel.id)) return;
   if (ar.ignoreRoles.length && message.member?.roles.cache.some((r) => ar.ignoreRoles.includes(r.id))) return;
