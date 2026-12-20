@@ -37,6 +37,14 @@ In `config.json`: `description` changes the text on the help card, `helpBanner` 
 
 Social, fun, economy and manipulation are prefix only (Discord allows 100 slash commands per bot). Everything else also works as a slash command.
 
+**Who can use what:** commands that need a permission (ban needs Ban Members, and so on) only work for people with it. Moderation, server, security and voice commands that don't name one still need Manage Messages, Manage Server, Manage Server and Move Members, so regular members can't use them. The server owner and admins can use everything. To change that per role:
+
+- `,whitelist <command or module> <role>` lets a role use it without the permission (you need the permission yourself to hand it out)
+- `,blacklist <command or module> <role>` blocks a role from it, even with the permission
+- `,unwhitelist` / `,unblacklist` undo that, `,cmdperms [command]` shows the rules
+
+Slash commands are hidden from people without the permission by default. To show one to a whitelisted role, go to Server Settings → Integrations → your bot.
+
 Per server settings (prefix, welcome / goodbye, autorole, log channel, automod switches, blocked words) are changed with commands and saved in `data/settings.json`. Coins, marriages, rep, reminders and afk are in `data/` too.
 
 `,purge 10` deletes 10 messages **including your command**. `,purge all` asks for confirmation, then remakes the channel empty (same name, settings and permissions; the channel gets a new ID).

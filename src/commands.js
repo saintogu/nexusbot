@@ -150,7 +150,8 @@ function usageCard(ctx, cmd, prefix, err) {
 function helpFor(ctx, cmd) {
   const p = pfx(ctx);
   const info = [];
-  if (cmd.perms) info.push(`Permissions: ${sentence(permName(cmd.perms))}`);
+  const need = require('./access').permOf(cmd);
+  if (need) info.push(`Permissions: ${sentence(permName(need))}`);
   info.push(`Module: ${cmd.category}`);
   return withAuthor(embed(sentence(cmd.info), `Command: ${cmd.name}`), ctx.user)
     .addFields(
@@ -616,7 +617,8 @@ function usageOf(cmd, prefix) {
 
 function toSlash(cmd) {
   const b = new SlashCommandBuilder().setName(cmd.name).setDescription(cmd.short.slice(0, 100)).setDMPermission(false);
-  if (cmd.perms) b.setDefaultMemberPermissions(cmd.perms);
+  const need = require('./access').permOf(cmd);
+  if (need) b.setDefaultMemberPermissions(need);
   // discord wants required options first
   const ordered = [...cmd.args.filter((s) => s.required), ...cmd.args.filter((s) => !s.required)];
   for (const s of ordered) {

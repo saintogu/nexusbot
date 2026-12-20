@@ -4,6 +4,62 @@ const { embed, withAuthor } = require('../ui');
 const { ArgError, UsageError } = require('../args');
 const settings = require('../settings');
 const { config } = require('../config');
+const access = require('../access');
+const { permName, sentence } = require('../ui');
+
+const MODULE_IDS = ['information', 'moderation', 'server', 'utility', 'social', 'security', 'fun', 'economy', 'voice', 'manipulation'];
+
+/** "ban" -> { key: 'ban', label: '`ban`', cmds: [ban] }, "fun" -> the whole fun module. */
+function targetOf(raw) {
+  const name = raw.toLowerCase().replace(/^[,/]/, '');
+  const { commands, findCommand } = require('../commands');
+  if (MODULE_IDS.includes(name)) {
+    return { key: `module:${name}`, label: `the **${name}** module`, cmds: commands.filter((c) => c.category === name) };
+  }
+  const cmd = findCommand(name);
+  if (!cmd) throw new ArgError(`there's no command or module called \`${raw}\``);
+  return { key: cmd.name, label: `\`${cmd.name}\``, cmds: [cmd] };
+}
+
+const isBoss = (ctx) => ctx.user.id === ctx.guild.ownerId || ctx.member.permissions.has(P.Administrator);
+
+/** Whitelisting hands out access, so you can only do it for commands you could use yourself. */
+function mustHoldPerms(ctx, target) {
+  if (isBoss(ctx)) return;
+  const needs = [...new Set(target.cmds.map(access.permOf).filter(Boolean))];
+  const missing = needs.filter((perm) => !ctx.member.permissions.has(perm));
+  if (missing.length) throw new ArgError(`you need ${missing.map(permName).join(', ')} yourself to whitelist ${target.label}`);
+}
+
+const targetArg = { name: 'command', type: 'word', required: true, description: 'a command or a whole module, like ban or fun' };
+const roleArg = { name: 'role', type: 'role', required: true, description: 'which role' };
+
+function ruleCommand(name, aliases, list, add) {
+  const word = list === 'allow' ? 'whitelist' : 'blacklist';
+  const short = add
+    ? (list === 'allow' ? 'let a role use a command' : 'stop a role from using a command')
+    : `take a role off a command's ${word}`;
+  const info = add
+    ? (list === 'allow'
+      ? 'lets everyone with a role use a command (or a whole module) even if they don\'t have the permission for it. you can only whitelist commands you could use yourself.'
+      : 'stops everyone with a role from using a command (or a whole module), even if they have the permission. the owner and admins can always use everything.')
+    : `removes a role from a command's ${word}.`;
+  return {
+    name, aliases, category: 'security', perms: P.ManageGuild,
+    short, info, args: [targetArg, roleArg],
+    example: `${name} ${list === 'allow' ? 'warn helpers' : 'fun muted'}`,
+    async run(ctx, a) {
+      const target = targetOf(a.command);
+      if (add && list === 'allow') mustHoldPerms(ctx, target);
+      const changed = access.setRule(ctx.guild.id, target.key, list, a.role.id, add);
+      const roleName = a.role.id === ctx.guild.id ? '@everyone' : `${a.role}`;
+      if (!changed) throw new ArgError(`${roleName} ${add ? 'is already' : "isn't"} on the ${word} for ${target.label}`);
+      if (add && list === 'allow') return ctx.ok(`${roleName} can now use ${target.label}`);
+      if (add) return ctx.ok(`${roleName} can no longer use ${target.label}`);
+      return ctx.ok(`took ${roleName} off the ${word} for ${target.label}`);
+    },
+  };
+}
 
 const onOff = { name: 'state', type: 'word', required: true, description: 'on or off' };
 function readOnOff(v) {
@@ -104,6 +160,37 @@ module.exports = [
     async run(ctx, a) {
       settings.set(ctx.guild.id, { minAccountAgeDays: a.days });
       await ctx.ok(a.days ? `accounts younger than **${a.days} day${a.days === 1 ? '' : 's'}** get kicked when they join` : 'new account kicking is off');
+    },
+  },
+  ruleCommand('whitelist', ['wl', 'allow'], 'allow', true),
+  ruleCommand('unwhitelist', ['unwl'], 'allow', false),
+  ruleCommand('blacklist', ['bl', 'deny'], 'deny', true),
+  ruleCommand('unblacklist', ['unbl'], 'deny', false),
+  {
+    name: 'cmdperms', aliases: ['commandperms', 'perms'], category: 'security', perms: P.ManageGuild,
+    short: 'see who can use a command',
+    info: 'shows what a command needs and which roles are whitelisted or blacklisted for it. leave it out to see every rule in the server.',
+    args: [{ name: 'command', type: 'word', description: 'a command or module (default: show all rules)' }], example: 'cmdperms ban',
+    async run(ctx, a) {
+      const rules = access.allRules(ctx.guild.id);
+      const roles = (ids) => (ids?.length ? ids.map((id) => (id === ctx.guild.id ? '@everyone' : `<@&${id}>`)).join(' ') : 'none');
+      if (a.command) {
+        const target = targetOf(a.command);
+        const r = rules[target.key] || {};
+        const lines = [];
+        if (target.cmds.length === 1) {
+          const need = access.permOf(target.cmds[0]);
+          lines.push(`**Needs:** ${need ? sentence(permName(need)) : 'nothing, anyone can use it'}`);
+          const mod = rules[`module:${target.cmds[0].category}`];
+          if (mod) lines.push(`**Module rules (${target.cmds[0].category}):** whitelist ${roles(mod.allow)}, blacklist ${roles(mod.deny)}`);
+        }
+        lines.push(`**Whitelist:** ${roles(r.allow)}`, `**Blacklist:** ${roles(r.deny)}`);
+        return ctx.reply({ embeds: [withAuthor(embed(lines.join('\n'), `Permissions: ${target.key.replace('module:', '')}`), ctx.user).setFooter({ text: 'the owner and admins can always use everything' })], allowedMentions: { parse: [] } });
+      }
+      const entries = Object.entries(rules);
+      if (!entries.length) return ctx.warn('there are no whitelist or blacklist rules yet');
+      const lines = entries.map(([k, r], i) => `\`${i + 1}\` **${k.replace('module:', 'module ')}**: whitelist ${roles(r.allow)}, blacklist ${roles(r.deny)}`);
+      await ctx.reply({ embeds: [withAuthor(embed(lines.join('\n').slice(0, 3500), 'Command permissions'), ctx.user).setFooter({ text: `${entries.length} entries` })], allowedMentions: { parse: [] } });
     },
   },
 ];
