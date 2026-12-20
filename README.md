@@ -26,7 +26,7 @@ In `config.json`: `description` changes the text on the help card, `helpBanner` 
 |---|---|
 | Moderation | `addrole` `ban` `banlist` `botclear` `cleanup` `clearwarns` `hide` `kick` `lock` `lockdown` `mute` `nick` `purge` `removerole` `slowmode` `softban` `strip` `timeouts` `unban` `unhide` `unlock` `unlockdown` `unmute` `unwarn` `warn` `warnings` |
 | Information | `avatar` `banner` `botinfo` `channelinfo` `firstmessage` `help` `invite` `membercount` `ping` `roleinfo` `uptime` `userinfo` `ver` |
-| Utility | `afk` `ask` `calc` `clearsnipe` `color` `define` `editsnipe` `poll` `remind` `reminders` `say` `snipe` `timestamp` `weather` |
+| Utility | `afk` `ask` `calc` `imagine` `clearsnipe` `color` `define` `editsnipe` `poll` `remind` `reminders` `say` `snipe` `timestamp` `weather` |
 | Server | `addemoji` `autorole` `autoroleoff` `boosters` `emojis` `goodbye` `icon` `removeemoji` `roles` `serverbanner` `serverinfo` `setprefix` `autorespond` `topic` `triggers` `welcome` |
 | Social | `bio` `bite` `blush` `cry` `cuddle` `dance` `divorce` `feed` `handhold` `highfive` `hug` `kiss` `laugh` `marry` `partner` `pat` `poke` `profile` `rep` `slap` `tickle` `wave` |
 | Security | `antiinvite` `antilink` `antispam` `blockword` `honeypot` `minage` `security` `setlog` |
