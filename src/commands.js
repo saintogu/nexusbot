@@ -163,15 +163,16 @@ function helpFor(ctx, cmd) {
     .setFooter({ text: '() = required, [] = optional' });
 }
 
-// The bot's banner (set it in the Developer Portal -> Bot), or config.helpBanner. Looked up once.
-let bannerCache;
+// The bot's banner (set it in the Developer Portal -> Bot), or config.helpBanner.
+// Checked again every 5 minutes, so a new banner shows up without a restart.
+let bannerCache = { url: null, at: 0 };
 async function bannerURL(client) {
   if (config.helpBanner) return config.helpBanner;
-  if (bannerCache === undefined) {
+  if (Date.now() - bannerCache.at > 5 * 60_000) {
     const me = await client.user.fetch(true).catch(() => null);
-    bannerCache = me?.bannerURL({ size: 1024 }) || null;
+    if (me) bannerCache = { url: me.bannerURL({ size: 1024 }) || null, at: Date.now() };
   }
-  return bannerCache;
+  return bannerCache.url;
 }
 
 /**
@@ -576,7 +577,7 @@ const commands = [
     args: [channelArg, { name: 'message', type: 'text', required: true, description: 'what to say' }], example: 'say #announcements update is out',
     async run(ctx, a) {
       const ch = a.channel || ctx.channel;
-      await ch.send({ content: a.message, allowedMentions: { parse: [] } });
+      await ch.send(v2({ embeds: [require('./ui').box(a.message)], allowedMentions: { parse: [] } }));
       if (ctx.isSlash) await ctx.interaction.reply(v2({ embeds: [tagged(ctx.user, `sent in ${ch}`, 'approve')], flags: MessageFlags.Ephemeral }));
       else ctx.message.delete().catch(() => {});
     },

@@ -1,7 +1,7 @@
 // Things that happen on their own: snipe saving, afk, reminders, welcome / goodbye, autorole, new-account kicks.
 const { db } = require('./db');
 const settings = require('./settings');
-const { embed, tagged, v2 } = require('./ui');
+const { embed, tagged, v2, box } = require('./ui');
 const { modLog } = require('./modlog');
 
 const snipes = new Map();      // channelId -> [{ author, avatar, content, image, at }] newest first
@@ -73,7 +73,7 @@ async function onJoin(member) {
   if (s.minAccountAgeDays > 0 && !member.user.bot) {
     const ageDays = (Date.now() - member.user.createdTimestamp) / 864e5;
     if (ageDays < s.minAccountAgeDays) {
-      await member.send(`your account is too new to join **${member.guild.name}**. try again in a few days.`).catch(() => {});
+      await member.send(v2({ embeds: [box(`Your account is too new to join **${member.guild.name}**. Try again in a few days.`)] })).catch(() => {});
       await member.kick(`account younger than ${s.minAccountAgeDays} days`).catch(() => {});
       modLog(member.guild, { action: 'new account kicked', target: member.user, reason: `account is ${ageDays.toFixed(1)} days old` });
       return;
@@ -94,10 +94,11 @@ function startReminders(client) {
       reminders.delete(id);
       const text = `<@${r.userId}> reminder from <t:${Math.floor(r.made / 1000)}:R>: **${r.text}**`;
       const ch = await client.channels.fetch(r.channelId).catch(() => null);
-      const sent = ch && (await ch.send({ content: text, allowedMentions: { users: [r.userId] } }).catch(() => null));
+      const body = v2({ embeds: [box(text)], allowedMentions: { users: [r.userId] } });
+      const sent = ch && (await ch.send(body).catch(() => null));
       if (!sent) {
         const user = await client.users.fetch(r.userId).catch(() => null);
-        await user?.send(text).catch(() => {});
+        await user?.send(body).catch(() => {});
       }
     }
   };
