@@ -4,6 +4,7 @@ const { config } = require('./config');
 const { findCommand, usageCard } = require('./commands');
 const { parsePrefix, parseSlash, UsageError, ArgError } = require('./args');
 const { tagged, permName, v2 } = require('./ui');
+const access = require('./access');
 
 /** The same message as plain text, for channels where the bot can't post its normal replies. */
 function asText(payload) {
@@ -15,6 +16,12 @@ function asText(payload) {
     for (const f of d.fields || []) parts.push(`**${f.name}**\n${f.value}`);
   }
   return { content: parts.join('\n').slice(0, 2000) || '...', allowedMentions: payload.allowedMentions, components: payload.components };
+}
+
+function denyIfNotAllowed(result, name) {
+  if (result.ok) return;
+  if (result.why === 'blacklisted') throw new ArgError(`you're not allowed to use ${name} here`);
+  throw new ArgError(`you need the ${permName(result.perm)} permission to use ${name}`);
 }
 
 /** What to send when a command fails: the usage card, or one line saying what went wrong. */
@@ -73,9 +80,7 @@ async function handlePrefix(message) {
   };
 
   try {
-    if (cmd.perms && !message.member.permissions.has(cmd.perms)) {
-      throw new ArgError(`you need the ${permName(cmd.perms)} permission to use ${prefix}${cmd.name}`);
-    }
+    denyIfNotAllowed(access.check({ guild: message.guild, member: message.member, permissions: message.member.permissions, userId: message.author.id }, cmd), `${prefix}${cmd.name}`);
     const args = await parsePrefix(ctx, cmd.args, tokens);
     await cmd.run(ctx, args);
   } catch (err) {
@@ -110,9 +115,7 @@ async function handleSlash(interaction) {
   };
 
   try {
-    if (cmd.perms && !interaction.memberPermissions?.has(cmd.perms)) {
-      throw new ArgError(`you need the ${permName(cmd.perms)} permission to use /${cmd.name}`);
-    }
+    denyIfNotAllowed(access.check({ guild: interaction.guild, member: interaction.member, permissions: interaction.memberPermissions, userId: interaction.user.id }, cmd), `/${cmd.name}`);
     const args = await parseSlash(ctx, cmd.args, interaction);
     await cmd.run(ctx, args);
   } catch (err) {
