@@ -571,7 +571,8 @@ const commands = [
       if (ctx.isSlash) await ctx.interaction.deferReply();
       const free = isFreeChatUser(ctx.user);
       const answer = await getHelpReply(`${ctx.user.username}: ${a.question}`, [], free ? { freeChat: true } : { direct: true, noFallback: true });
-      const text = answer || "i'm not sure about that one. a helper or mod will get back to you";
+      const trigger = answer ? null : require('./autorespond').matchTrigger(a.question);
+      const text = answer || trigger?.reply || "i'm not sure about that one. a helper or mod will get back to you";
       const payload = v2({ embeds: [tagged(ctx.user, text)] });
       return ctx.isSlash ? ctx.interaction.editReply(payload) : ctx.reply(payload);
     },

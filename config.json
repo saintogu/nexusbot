@@ -73,6 +73,21 @@
       "reply": "it's free here: https://nexusrubi.github.io/NexusWrks/#download (apk for android, ipa for iphone/ipad, exe for windows)"
     },
     {
+      "name": "link",
+      "all": [
+        "link"
+      ],
+      "any": [
+        "nexus",
+        "nexusworks",
+        "app",
+        "website",
+        "site",
+        "download"
+      ],
+      "reply": "here you go: https://nexusrubi.github.io/NexusWrks/#download"
+    },
+    {
       "name": "export-roblox",
       "all": [
         "export"
