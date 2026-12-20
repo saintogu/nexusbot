@@ -52,7 +52,7 @@ async function freeChatReply(message, text) {
   if (img.wantsNanoBanana(text)) return nanoBanana(message, text);
   const clean = text.replace(new RegExp(`<@!?${message.client.user.id}>`, 'g'), '').trim() || text;
   const answer = await getHelpReply(`${message.author.username}: ${clean.slice(0, 1500)}`, await recentChat(message), { freeChat: true });
-  if (answer) return reply(message, answer);
+  return reply(message, answer || "couldn't get an answer just now, try again in a bit");
 }
 
 /** "@bot use nanobanana to make a dragon" -> picture (attached / replied-to pictures get edited). */
