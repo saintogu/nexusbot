@@ -569,7 +569,7 @@ const commands = [
       if (Date.now() - last < 20_000) throw new ArgError(`slow down, you can ask again <t:${Math.ceil((last + 20_000) / 1000)}:R>`);
       askCooldown.set(ctx.user.id, Date.now());
       if (ctx.isSlash) await ctx.interaction.deferReply();
-      const free = isFreeChatUser(ctx.user);
+      const free = isFreeChatUser(ctx.user, ctx.member);
       const answer = await getHelpReply(`${ctx.user.username}: ${a.question}`, [], free ? { freeChat: true } : { direct: true, noFallback: true });
       const trigger = answer ? null : require('./autorespond').matchTrigger(a.question);
       const text = answer || trigger?.reply || "i'm not sure about that one. a helper or mod will get back to you";

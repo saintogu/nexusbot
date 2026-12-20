@@ -285,4 +285,44 @@ module.exports = [
       throw new UsageError('action', false);
     },
   },
+  {
+    name: 'aiwhitelist', aliases: ['aiwl', 'aiallow'], category: 'server', perms: P.ManageGuild,
+    short: 'let people chat with the full ai',
+    info: 'whitelisted people (or everyone with a whitelisted role) can ping me or reply to me and chat about anything, ' +
+      `not just ${config.projectName.toLowerCase()}. everyone else only gets ${config.projectName.toLowerCase()} answers. ` +
+      '`add @user/@role`, `remove @user/@role`, `list`.',
+    args: [
+      { name: 'action', type: 'word', required: true, description: 'add, remove or list' },
+      { name: 'target', type: 'text', description: 'a user or role (mention or id)' },
+    ],
+    example: 'aiwhitelist add @tom',
+    async run(ctx, a) {
+      const action = a.action.toLowerCase();
+      const s = settings.get(ctx.guild.id);
+      if (action === 'list' || action === 'show') {
+        const lines = [...s.aiUsers.map((id) => `<@${id}>`), ...s.aiRoles.map((id) => `<@&${id}>`)];
+        return ctx.reply({
+          embeds: [withAuthor(embed(lines.join('\n') || 'Nobody yet. Add someone with `aiwhitelist add @user`', 'AI whitelist'), ctx.user)
+            .setFooter({ text: 'the bot owner can always use it' })],
+          allowedMentions: { parse: [] },
+        });
+      }
+      const adding = ['add', 'allow'].includes(action);
+      if (!adding && !['remove', 'delete', 'del', 'deny'].includes(action)) throw new UsageError('action', false);
+      if (!a.target) throw new UsageError('target', true);
+
+      const id = (a.target.match(/\d{15,21}/) || [])[0];
+      if (!id) throw new UsageError('target', false);
+      const role = ctx.guild.roles.cache.get(id);
+      const user = role ? null : await ctx.client.users.fetch(id).catch(() => null);
+      if (!role && !user) throw new ArgError("couldn't find that user or role");
+      const key = role ? 'aiRoles' : 'aiUsers';
+      const list = s[key].filter((x) => x !== id);
+      if (adding) list.push(id);
+      else if (list.length === s[key].length) throw new ArgError(`${role ? role : user} isn't on the ai whitelist`);
+      settings.set(ctx.guild.id, { [key]: list });
+      const name = role ? `everyone with ${role}` : `${user}`;
+      return ctx.ok(adding ? `${name} can now chat with the full ai (ping me or reply to me)` : `${name} is off the ai whitelist`);
+    },
+  },
 ];
