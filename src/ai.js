@@ -27,6 +27,21 @@ function providerName(key = process.env.AI_API_KEY || '') {
   return config.ai.provider || 'gemini';
 }
 
+// If the provider retires a model, ask it which models it has and switch to one (kept until restart).
+let discovered = null;
+const PREFER = [/gpt-oss-120b/, /llama-3\.3-70b/, /llama-4/, /qwen/, /gpt-oss/, /llama/, /gemini.*flash/];
+async function discoverModel(url, key) {
+  try {
+    const res = await fetch(url.replace(/chat\/completions$/, 'models'), { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) return null;
+    const ids = ((await res.json()).data || []).map((m) => String(m.id).replace(/^models\//, ''))
+      .filter((id) => !/whisper|tts|guard|embed|vision|image|audio|playai|compound/i.test(id));
+    for (const re of PREFER) { const hit = ids.find((id) => re.test(id)); if (hit) return hit; }
+    return ids[0] || null;
+  } catch { return null; }
+}
+const modelProblem = (status, body) => (status === 400 || status === 404) && /model/i.test(body) && !/api key/i.test(body);
+
 let callsToday = 0;
 let day = new Date().toDateString();
 
@@ -147,7 +162,7 @@ async function getHelpReply(newMessage, context = [], opts = {}) {
   const provider = PROVIDERS[name] || PROVIDERS.gemini;
   const url = config.ai.baseUrl || provider.url;
   // config.ai.model only applies to the provider it was written for
-  const model = (name === (config.ai.provider || 'gemini') && config.ai.model) || provider.model;
+  const model = discovered || (name === (config.ai.provider || 'gemini') && config.ai.model) || provider.model;
   if (!model) {
     console.error(`[ai] set "model" in config.json for provider "${name}"`);
     return null;
@@ -198,6 +213,21 @@ async function getHelpReply(newMessage, context = [], opts = {}) {
       }
     }
 
+    if (!res.ok && (res.status === 400 || res.status === 404)) {
+      // the model may have been retired: pick another one the provider has and try once more
+      const text = await res.text();
+      const next = modelProblem(res.status, text) ? await discoverModel(url, key) : null;
+      if (next && next !== body.model) {
+        console.warn(`[ai] model "${body.model}" doesn't work, switching to "${next}"`);
+        discovered = next;
+        body.model = next;
+        delete body.reasoning_effort;
+        res = await send();
+      } else {
+        res = new Response(text, { status: res.status });
+      }
+    }
+
     if (!res.ok) {
       const body = (await res.text()).slice(0, 300);
       if (res.status === 401 || res.status === 403 || /api key/i.test(body)) console.error(`[ai] AI_API_KEY was rejected by ${name}. Check it in .env.`);
@@ -224,14 +254,14 @@ async function getHelpReply(newMessage, context = [], opts = {}) {
 }
 
 /** Normal assistant answer (plain text, no JSON) for config.ai.freeChatUsers. */
-async function freeChat(newMessage, context, { url, model, key }) {
+async function freeChat(newMessage, context, { url, model, key }, retried = false) {
   try {
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
       body: JSON.stringify({
         model,
-        max_tokens: 4000,
+        max_tokens: 2000,
         messages: [
           { role: 'system', content: buildFreeChatPrompt() },
           { role: 'user', content: ['<recent_chat>', ...context, '</recent_chat>', '<new_message>', newMessage, '</new_message>'].join('\n') },
@@ -241,17 +271,27 @@ async function freeChat(newMessage, context, { url, model, key }) {
     });
     if (!res.ok) {
       const body = (await res.text()).slice(0, 300);
-      console.error('[ai] free chat API error', res.status, body);
+      console.error(`[ai] free chat API error ${res.status} (model ${model})`, body);
       if (res.status === 401 || res.status === 403 || /api key/i.test(body)) return "my AI key isn't working right now, check AI_API_KEY in .env";
       if (res.status === 429) return "i'm being rate limited, try again in a minute";
-      return null;
+      if (res.status === 413) return 'that was too much for the free AI plan at once, try a shorter question';
+      if (!retried && modelProblem(res.status, body)) {
+        const next = await discoverModel(url, key);
+        if (next && next !== model) {
+          console.warn(`[ai] model "${model}" doesn't work, switching to "${next}"`);
+          discovered = next;
+          return freeChat(newMessage, context, { url, model: next, key }, true);
+        }
+      }
+      return `the AI said no (error ${res.status}). check pm2 logs nexusbot for the details`;
     }
     const data = await res.json();
     const text = (data.choices?.[0]?.message?.content || '').trim();
+    if (!text) console.warn('[ai] free chat got an empty answer', JSON.stringify(data).slice(0, 300));
     return text ? text.slice(0, 3800) : null;
   } catch (err) {
     console.error('[ai] free chat failed:', err.message);
-    return null;
+    return err.name === 'TimeoutError' ? 'the AI took too long, try again' : null;
   }
 }
 
