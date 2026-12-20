@@ -55,6 +55,13 @@ Per server settings (prefix, welcome / goodbye, autorole, log channel, automod s
 
 **AutoMod** (staff with Manage Messages are skipped): blocked words, Discord invite links, and spam (times the user out). Actions are posted to `moderation.logChannelId` if you set it.
 
+## Delete buttons
+
+Bot replies (commands and AI or auto replies) have two buttons under them:
+**Auto-delete in 60s** removes the reply a minute after it's clicked, and **Delete** removes it right away.
+They work for the person the bot replied to, anyone with Manage Messages, people on the AI whitelist and the bot owner.
+Messages that already have their own buttons or menus (help, honeypot, confirm cards) don't get them.
+
 ## Setup
 
 1. **Create the bot:** https://discord.com/developers/applications → New Application → **Bot** tab.

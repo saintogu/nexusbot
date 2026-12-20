@@ -68,7 +68,7 @@ async function handlePrefix(message) {
     async reply(payload) {
       const plain = { allowedMentions: { parse: [] }, ...payload };
       try {
-        return await message.channel.send(v2(plain));
+        return await message.channel.send(require('./delbuttons').attach(v2(plain), message.author.id));
       } catch (err) {
         if (err.code === 50013 && plain.embeds) {
           console.warn(`[command] no permission to reply in #${message.channel.name}. give my role "Embed Links". trying plain text`);
@@ -107,7 +107,7 @@ async function handleSlash(interaction) {
     ok(text) { return this.reply({ embeds: [tagged(interaction.user, text, 'approve')] }); },
     warn(text) { return this.reply({ embeds: [tagged(interaction.user, text, 'warn')] }); },
     async reply(payload) {
-      const body = v2({ allowedMentions: { parse: [] }, ...payload });
+      const body = require('./delbuttons').attach(v2({ allowedMentions: { parse: [] }, ...payload }), interaction.user.id);
       if (interaction.deferred || interaction.replied) return interaction.editReply(body);
       await interaction.reply(body);
       return interaction.fetchReply();
