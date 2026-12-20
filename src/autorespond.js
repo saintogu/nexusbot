@@ -148,7 +148,8 @@ function send(message, content) {
 
 function reply(message, content) {
   // allowedMentions: never let an auto-reply ping @everyone/roles
-  return message.reply(v2({ embeds: [box(content)], allowedMentions: { repliedUser: true, parse: [] } })).catch(() => {});
+  const payload = require('./delbuttons').attach(v2({ embeds: [box(content)], allowedMentions: { repliedUser: true, parse: [] } }), message.author.id);
+  return message.reply(payload).catch(() => {});
 }
 
 module.exports = { handleAutoRespond, matchTrigger, looksLikeQuestion };

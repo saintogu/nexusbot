@@ -54,6 +54,7 @@ client.on(Events.Error, (err) => console.error('Discord client error:', err.mess
 
 client.on(Events.InteractionCreate, async (interaction) => {
   if (interaction.isChatInputCommand()) await handleSlash(interaction);
+  else if (interaction.isButton() && await require('./delbuttons').handleButton(interaction)) return;
   else if (interaction.isButton() && await honeypot.handleButton(interaction)) return;
   else if (interaction.isButton() && await require('./aiactions').handleButton(interaction)) return;
   else if (interaction.isButton() || interaction.isStringSelectMenu()) await handleHelpComponent(interaction);
