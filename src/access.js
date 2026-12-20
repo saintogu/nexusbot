@@ -34,7 +34,6 @@ const roleIds = (member) => (member?.roles?.cache ? [...member.roles.cache.keys(
  */
 function check({ guild, member, permissions, userId, username }, cmd) {
   if (userId === guild.ownerId || permissions?.has(P.Administrator)) return { ok: true };
-  if (cmd.freeChatOk && require('./ai').isFreeChatUser({ id: userId, username })) return { ok: true };
   const rules = rulesFor(guild.id, cmd);
   const roles = new Set(roleIds(member));
   if (rules.deny.some((id) => roles.has(id))) return { ok: false, why: 'blacklisted' };

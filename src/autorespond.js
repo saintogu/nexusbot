@@ -48,41 +48,16 @@ async function freeChatReply(message, text) {
   if (Date.now() - last < 3000) return;
   cooldowns.set(message.author.id, Date.now());
   await message.channel.sendTyping().catch(() => {});
-  const img = require('./imagegen');
-  if (img.wantsNanoBanana(text)) return nanoBanana(message, text);
   const clean = text.replace(new RegExp(`<@!?${message.client.user.id}>`, 'g'), '').trim() || text;
   const answer = await getHelpReply(`${message.author.username}: ${clean.slice(0, 1500)}`, await recentChat(message), { freeChat: true });
   return reply(message, answer || "couldn't get an answer just now, try again in a bit");
-}
-
-/** "@bot use nanobanana to make a dragon" -> picture (attached / replied-to pictures get edited). */
-async function nanoBanana(message, text) {
-  const img = require('./imagegen');
-  const prompt = img.cleanPrompt(text, message.client.user.id);
-  const isPic = (x) => x.contentType?.startsWith('image/');
-  const pics = [...message.attachments.filter(isPic).map((x) => x.url)];
-  if (message.reference?.messageId) {
-    const ref = await message.fetchReference().catch(() => null);
-    if (ref) pics.push(...ref.attachments.filter(isPic).map((x) => x.url));
-  }
-  if (!prompt && !pics.length) return reply(message, 'tell me what to make, like "use nanobanana to make a cat in space"');
-  const typing = setInterval(() => message.channel.sendTyping().catch(() => {}), 8000);
-  try {
-    const result = await img.generateImage(prompt || 'make this picture look better', pics);
-    const payload = img.imagePayload(result, prompt || 'edit', null);
-    return message.reply({ ...payload, allowedMentions: { repliedUser: true, parse: [] } }).catch(() => {});
-  } catch (err) {
-    return reply(message, err instanceof img.ImageError ? err.message : "couldn't make that picture");
-  } finally {
-    clearInterval(typing);
-  }
 }
 
 async function handleAutoRespond(message) {
   const ar = config.autoRespond;
   if (isFreeChatUser(message.author) && !message.author.bot && config.ai.enabled && process.env.AI_API_KEY) {
     const free = message.content.trim();
-    if (free && (require('./imagegen').wantsNanoBanana(free) || await talksToBot(message))) return freeChatReply(message, free);
+    if (free && await talksToBot(message)) return freeChatReply(message, free);
     // auto replies on: their questions get a normal assistant answer too
     const here = message.guild ? require('./settings').get(message.guild.id).autoRespond : null;
     if ((here ?? ar.enabled) && free.length >= 4 && looksLikeQuestion(free)) return freeChatReply(message, free);

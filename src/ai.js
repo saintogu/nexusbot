@@ -10,7 +10,7 @@
 //   openrouter  key at https://openrouter.ai/keys (has some free models)
 //   openai      key at https://platform.openai.com/api-keys
 // Put the key in .env as AI_API_KEY.
-const { config, loadKnowledge } = require('./config');
+const { config } = require('./config');
 
 const PROVIDERS = {
   gemini: { url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: 'gemini-flash-latest' },
@@ -62,7 +62,7 @@ function buildSystemPrompt() {
     '{"needs_help": true|false, "can_answer": true|false, "reply": "..."}',
     '',
     '<knowledge_base>',
-    loadKnowledge(),
+    require('./knowledge').all(),
     '</knowledge_base>',
   ].join('\n');
 }
@@ -85,7 +85,7 @@ function buildFreeChatPrompt() {
     'You will see some recent chat for context. Answer only the NEW message, and reply with just your answer text.',
     '',
     '<knowledge_base>',
-    loadKnowledge(),
+    require('./knowledge').all(),
     '</knowledge_base>',
   ].join('\n');
 }

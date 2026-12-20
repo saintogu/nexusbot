@@ -44,7 +44,6 @@ function versionInfo() {
 }
 
 const askCooldown = new Map(); // userId -> last ,ask (stops one person burning the daily AI limit)
-const imageCooldown = new Map(); // userId -> last ,imagine
 const MAX_TIMEOUT = 28 * 864e5;
 const DEFAULT_MUTE = 10 * 6e4;
 
@@ -558,38 +557,6 @@ const commands = [
       const box = embed(lines.join('\n'), `${ctx.client.user.username.toLowerCase()} version`)
         .setThumbnail(ctx.client.user.displayAvatarURL?.() || null);
       await ctx.reply({ embeds: [box] });
-    },
-  },
-  {
-    name: 'imagine', aliases: ['nanobanana', 'nb', 'img'], category: 'utility', perms: P.ManageGuild, freeChatOk: true,
-    short: 'make a picture with nano banana',
-    info: "makes a picture from your description with google's nano banana. send or reply to a picture to have it edit that one instead. " +
-      'locked to manage server by default (each picture costs ai quota): open it to a role with `,whitelist imagine @role`.',
-    args: [{ name: 'prompt', type: 'text', required: true, description: 'what to draw, or how to change the picture' }],
-    example: 'imagine a cat astronaut floating over a neon city',
-    async run(ctx, a) {
-      const { generateImage, imagePayload, ImageError } = require('./imagegen');
-      const last = imageCooldown.get(ctx.user.id) || 0;
-      if (Date.now() - last < 15_000) throw new ArgError(`slow down, you can make another <t:${Math.ceil((last + 15_000) / 1000)}:R>`);
-      imageCooldown.set(ctx.user.id, Date.now());
-      const pics = [];
-      if (!ctx.isSlash) {
-        const isPic = (x) => x.contentType?.startsWith('image/');
-        pics.push(...ctx.message.attachments.filter(isPic).map((x) => x.url));
-        if (ctx.message.reference) {
-          const ref = await ctx.message.fetchReference().catch(() => null);
-          if (ref) pics.push(...ref.attachments.filter(isPic).map((x) => x.url));
-        }
-        ctx.channel.sendTyping().catch(() => {});
-      } else await ctx.interaction.deferReply();
-      try {
-        const result = await generateImage(a.prompt, pics);
-        const payload = imagePayload(result, a.prompt, ctx.user);
-        return ctx.isSlash ? ctx.interaction.editReply(payload) : ctx.channel.send(payload);
-      } catch (err) {
-        if (err instanceof ImageError) throw new ArgError(err.message);
-        throw err;
-      }
     },
   },
   {
