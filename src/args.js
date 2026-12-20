@@ -1,3 +1,4 @@
+const { PermissionFlagsBits } = require('discord.js');
 // Reads command arguments, both from prefix messages (",ban @tom spam") and slash commands.
 //
 // Arg types:
@@ -20,6 +21,12 @@ class UsageError extends Error {
   }
 }
 class ArgError extends Error {}
+
+/** People can only point commands at channels they can see themselves (no peeking into staff channels). */
+function canSee(ctx, ch) {
+  if (!ctx.member || typeof ch.permissionsFor !== 'function') return true;
+  return Boolean(ch.permissionsFor(ctx.member)?.has(PermissionFlagsBits.ViewChannel));
+}
 
 const USER_RE = /^<@!?(\d{15,25})>$|^(\d{15,25})$/;
 const CHANNEL_RE = /^<#(\d{15,25})>$|^(\d{15,25})$/;
@@ -76,7 +83,7 @@ async function parsePrefix(ctx, specs, tokens) {
         const m = missing ? null : CHANNEL_RE.exec(tok);
         if (m) {
           const ch = ctx.guild.channels.cache.get(m[1] || m[2]);
-          if (!ch) throw new ArgError("couldn't find that channel");
+          if (!ch || !canSee(ctx, ch)) throw new ArgError("couldn't find that channel");
           out[spec.name] = ch;
           i++;
         } else if (spec.required) throw new UsageError(spec.name, true);
@@ -142,6 +149,7 @@ async function parseSlash(ctx, specs, interaction) {
       }
       case 'channel': {
         const ch = o.getChannel(spec.name);
+        if (ch && !canSee(ctx, ctx.guild.channels.cache.get(ch.id) || ch)) throw new ArgError("couldn't find that channel");
         if (ch) out[spec.name] = ctx.guild.channels.cache.get(ch.id) || ch;
         break;
       }

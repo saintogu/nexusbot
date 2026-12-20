@@ -56,9 +56,9 @@ function withAuthor(e, user) {
 
 /** "BanMembers" -> "ban members" */
 // the names Discord shows in server settings, where they differ from the code names
-const PERM_NAMES = { ManageGuild: 'ManageServer', ManageGuildExpressions: 'ManageExpressions', ModerateMembers: 'TimeoutMembers', ViewAuditLog: 'ViewAuditLog' };
+const PERM_NAMES = { ManageGuild: 'ManageServer', ManageGuildExpressions: 'ManageExpressions', ManageEmojisAndStickers: 'ManageExpressions', ModerateMembers: 'TimeoutMembers', ViewAuditLog: 'ViewAuditLog' };
 function permName(flag) {
-  const names = new PermissionsBitField(flag).toArray().map((n) => PERM_NAMES[n] || n);
+  const names = [...new Set(new PermissionsBitField(flag).toArray().map((n) => PERM_NAMES[n] || n))];
   return names.map((n) => n.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()).join(', ');
 }
 

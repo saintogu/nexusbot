@@ -43,6 +43,7 @@ function versionInfo() {
   }
 }
 
+const askCooldown = new Map(); // userId -> last ,ask (stops one person burning the daily AI limit)
 const MAX_TIMEOUT = 28 * 864e5;
 const DEFAULT_MUTE = 10 * 6e4;
 
@@ -563,6 +564,9 @@ const commands = [
     info: `ask anything about ${config.projectName.toLowerCase()} and i'll answer from what i know about the app.`,
     args: [{ name: 'question', type: 'text', required: true, description: 'your question' }], example: 'ask how do i export to roblox',
     async run(ctx, a) {
+      const last = askCooldown.get(ctx.user.id) || 0;
+      if (Date.now() - last < 20_000) throw new ArgError(`slow down, you can ask again <t:${Math.ceil((last + 20_000) / 1000)}:R>`);
+      askCooldown.set(ctx.user.id, Date.now());
       if (ctx.isSlash) await ctx.interaction.deferReply();
       const answer = await getHelpReply(`${ctx.user.username}: ${a.question}`, [], { direct: true, noFallback: true });
       const text = answer || "i'm not sure about that one. a helper or mod will get back to you";

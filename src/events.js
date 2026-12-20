@@ -9,8 +9,15 @@ const editSnipes = new Map();  // channelId -> { author, avatar, before, after, 
 const afk = db('afk');         // "guildId:userId" -> { reason, at }
 const reminders = db('reminders');
 
+const hidden = new Set(); // message ids deleted by automod
+function hideFromSnipe(id) {
+  hidden.add(id);
+  setTimeout(() => hidden.delete(id), 60_000).unref?.();
+}
+
 function onDelete(message) {
   if (message.partial || !message.guild || message.author?.bot) return;
+  if (hidden.has(message.id)) return;
   if (!message.content && !message.attachments.size) return;
   const list = snipes.get(message.channel.id) || [];
   list.unshift({
@@ -106,4 +113,4 @@ function startReminders(client) {
   tick();
 }
 
-module.exports = { snipes, editSnipes, afk, onDelete, onEdit, onMessage, onJoin, onLeave, startReminders };
+module.exports = { hideFromSnipe, snipes, editSnipes, afk, onDelete, onEdit, onMessage, onJoin, onLeave, startReminders };
