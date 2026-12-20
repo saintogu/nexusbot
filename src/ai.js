@@ -96,9 +96,18 @@ function buildSystemPrompt() {
 }
 
 /** People in config.ai.freeChatUsers (username or user id) get a normal assistant, not the support bot. */
-function isFreeChatUser(user) {
+function isFreeChatUser(user, member = null) {
+  if (!user) return false;
   const list = (config.ai.freeChatUsers || []).map((x) => String(x).toLowerCase());
-  return Boolean(user) && (list.includes(String(user.id)) || list.includes(String(user.username).toLowerCase()));
+  if (list.includes(String(user.id)) || list.includes(String(user.username).toLowerCase())) return true;
+  if (require('./owners').isBotOwner(user.id)) return true;
+  // ,aiwhitelist: people and roles allowed in this server
+  const guildId = member?.guild?.id;
+  if (!guildId) return false;
+  const { aiUsers = [], aiRoles = [] } = require('./settings').get(guildId);
+  if (aiUsers.includes(user.id)) return true;
+  const roles = member.roles?.cache;
+  return Boolean(roles && aiRoles.some((id) => roles.has(id)));
 }
 
 function buildFreeChatPrompt() {

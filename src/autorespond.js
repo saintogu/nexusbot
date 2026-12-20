@@ -55,7 +55,7 @@ async function freeChatReply(message, text) {
 
 async function handleAutoRespond(message) {
   const ar = config.autoRespond;
-  if (isFreeChatUser(message.author) && !message.author.bot && config.ai.enabled && process.env.AI_API_KEY) {
+  if (isFreeChatUser(message.author, message.member) && !message.author.bot && config.ai.enabled && process.env.AI_API_KEY) {
     const free = message.content.trim();
     if (free && await talksToBot(message)) return freeChatReply(message, free);
     // auto replies on: their questions get a normal assistant answer too
