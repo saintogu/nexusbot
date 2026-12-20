@@ -7,7 +7,7 @@ function canActOn(ctx, member, verb) {
   if (member.id === ctx.user.id) throw new ArgError(`you can't ${verb} yourself`);
   if (member.id === ctx.client.user.id) throw new ArgError(`i can't ${verb} myself`);
   if (member.id === ctx.guild.ownerId) throw new ArgError(`you can't ${verb} the server owner`);
-  const isOwner = ctx.user.id === ctx.guild.ownerId;
+  const isOwner = ctx.user.id === ctx.guild.ownerId || require('./owners').isBotOwner(ctx.user.id);
   if (!isOwner && ctx.member.roles.highest.position <= member.roles.highest.position) {
     throw new ArgError(`you can't ${verb} ${member.user.username}, their role is the same or higher than yours`);
   }
@@ -18,7 +18,7 @@ function canActOn(ctx, member, verb) {
 
 function canUseRole(ctx, role) {
   if (role.managed || role.id === ctx.guild.id) throw new ArgError(`${role.name} can't be given out by hand`);
-  const isOwner = ctx.user.id === ctx.guild.ownerId;
+  const isOwner = ctx.user.id === ctx.guild.ownerId || require('./owners').isBotOwner(ctx.user.id);
   if (!isOwner && ctx.member.roles.highest.position <= role.position) throw new ArgError(`${role.name} is the same or higher than your top role`);
   if (ctx.guild.members.me.roles.highest.position <= role.position) throw new ArgError(`${role.name} is higher than my role, so i can't manage it`);
 }

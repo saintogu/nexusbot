@@ -27,6 +27,7 @@ const client = new Client({
 client.once(Events.ClientReady, async (c) => {
   console.log(`✅ Logged in as ${c.user.tag} (${failover.role})`);
   events.startReminders(c);
+  await require('./owners').load(c);
   if (failover.role === 'main') failover.startHeartbeat(c).catch((err) => console.error('[failover]', err.message));
   else return; // backup: main already registered the slash commands
 

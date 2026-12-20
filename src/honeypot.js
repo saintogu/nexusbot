@@ -104,7 +104,7 @@ async function handleButton(i) {
     if (Date.now() - i.message.createdTimestamp > CONFIRM_MS) {
       return void (await i.update(v2({ embeds: [tagged(i.user, 'timed out, nothing changed. run the command again', 'warn')] })));
     }
-    if (!i.memberPermissions?.has(P.ManageGuild)) {
+    if (!i.memberPermissions?.has(P.ManageGuild) && !require('./owners').isBotOwner(i.user.id)) {
       return void (await i.update(v2({ embeds: [tagged(i.user, 'you need the manage server permission for this', 'warn')] })));
     }
     if (isHoneypot(i.guild.id, i.channel.id)) return void (await i.deferUpdate());
@@ -123,7 +123,7 @@ function moved(guildId, oldId, newId) {
 
 /** The owner and admins can talk in it (to set it up or test) without losing anything. */
 function exempt(message) {
-  if (message.author.id === message.guild.ownerId) return true;
+  if (message.author.id === message.guild.ownerId || require('./owners').isBotOwner(message.author.id)) return true;
   return Boolean(message.member?.permissions?.has(P.Administrator));
 }
 
