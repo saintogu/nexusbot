@@ -193,4 +193,56 @@ module.exports = [
       await ctx.reply({ embeds: [withAuthor(embed(lines.join('\n').slice(0, 3500), 'Command permissions'), ctx.user).setFooter({ text: `${entries.length} entries` })], allowedMentions: { parse: [] } });
     },
   },
+  {
+    name: 'honeypot', aliases: ['trap'], category: 'security', perms: P.ManageGuild,
+    short: 'a trap channel that catches spam bots',
+    info: 'turns this channel into a trap for spam bots. `create` wipes the channel (it asks first) and posts a warning not to chat there. ' +
+      'anyone who talks in it gets that message and their last 50 messages in the whole server deleted. the owner and admins are never caught. ' +
+      '`remove` turns it back into a normal channel, `list` shows every trap channel.',
+    args: [{ name: 'action', type: 'word', required: true, description: 'create, remove or list' }],
+    example: 'honeypot create',
+    async run(ctx, a) {
+      const honeypot = require('../honeypot');
+      const action = a.action.toLowerCase();
+      if (action === 'list') {
+        const ids = honeypot.list(ctx.guild.id).filter((id) => ctx.guild.channels.cache.has(id));
+        return ctx.reply({ embeds: [withAuthor(embed(ids.map((id) => `<#${id}>`).join('\n') || 'No honeypot channels yet', 'Honeypots'), ctx.user)] });
+      }
+      if (action === 'remove' || action === 'delete' || action === 'off') {
+        if (!honeypot.remove(ctx.guild.id, ctx.channel.id)) throw new ArgError("this channel isn't a honeypot");
+        return ctx.ok(`${ctx.channel} is a normal channel again`);
+      }
+      if (action !== 'create') throw new UsageError('action', false);
+      if (honeypot.isHoneypot(ctx.guild.id, ctx.channel.id)) throw new ArgError('this channel is already a honeypot');
+
+      const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType } = require('discord.js');
+      const { tagged, v2, box } = require('../ui');
+      const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('honeypot:yes').setLabel('Yes, make it a honeypot').setStyle(ButtonStyle.Danger),
+        new ButtonBuilder().setCustomId('honeypot:no').setLabel('Cancel').setStyle(ButtonStyle.Secondary),
+      );
+      const msg = await ctx.reply({
+        embeds: [tagged(ctx.user, `this deletes **every** message in ${ctx.channel} and turns it into a trap. anyone who talks here ` +
+          'loses their last 50 messages in the whole server. you have 30 seconds to confirm.', 'warn')],
+        components: [row],
+      });
+      const click = await msg.awaitMessageComponent({
+        componentType: ComponentType.Button, filter: (i) => i.user.id === ctx.user.id, time: 30_000,
+      }).catch(() => null);
+      if (!click) return msg.edit(v2({ embeds: [tagged(ctx.user, 'timed out, nothing changed', 'warn')] })).catch(() => {});
+      if (click.customId === 'honeypot:no') return click.update(v2({ embeds: [tagged(ctx.user, 'cancelled, nothing changed', 'warn')] }));
+
+      await click.update(v2({ embeds: [tagged(ctx.user, 'setting up the honeypot...')] }));
+      const old = ctx.channel;
+      const fresh = await old.clone({ reason: `honeypot by ${ctx.user.username}` });
+      await fresh.setPosition(old.position).catch(() => {});
+      await old.delete(`honeypot by ${ctx.user.username}`);
+      honeypot.add(ctx.guild.id, fresh.id);
+      await fresh.send(v2({ embeds: [box(
+        `# ${require('../ui').icon('warn')} DO NOT CHAT IN THIS CHANNEL\n` +
+        'This channel is a trap for spam bots. If you send anything here, that message and your last 50 messages in this server get deleted.',
+      )] }));
+      require('../modlog').modLog(ctx.guild, { action: `honeypot made in #${fresh.name}`, moderator: ctx.user });
+    },
+  },
 ];

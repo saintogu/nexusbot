@@ -6,6 +6,7 @@ const { handleAutoMod } = require('./automod');
 const { handleAutoRespond } = require('./autorespond');
 const failover = require('./failover');
 const events = require('./events');
+const honeypot = require('./honeypot');
 
 if (!process.env.DISCORD_TOKEN) {
   console.error('Missing DISCORD_TOKEN in .env');
@@ -58,6 +59,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 client.on(Events.MessageCreate, async (message) => {
   if (!message.guild || message.author.id === client.user.id) return;
   try {
+    if (await honeypot.check(message)) return; // trap channel: wipe their recent messages
     const removed = await handleAutoMod(message);
     if (removed) return;
     events.onMessage(message).catch(() => {});

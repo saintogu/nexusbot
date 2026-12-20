@@ -98,6 +98,7 @@ async function purgeAll(ctx) {
   const fresh = await channel.clone({ reason: `purge all by ${ctx.user.username}` });
   await fresh.setPosition(channel.position).catch(() => {});
   await channel.delete(`purge all by ${ctx.user.username}`);
+  require('./honeypot').moved(ctx.guild.id, channel.id, fresh.id);
   await fresh.send(v2({ embeds: [tagged(ctx.user, 'cleared this channel', 'approve')] }));
   modLog(ctx.guild, { action: `purge all in #${fresh.name}`, moderator: ctx.user });
 }

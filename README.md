@@ -29,7 +29,9 @@ In `config.json`: `description` changes the text on the help card, `helpBanner` 
 | Utility | `afk` `ask` `calc` `clearsnipe` `color` `define` `editsnipe` `poll` `remind` `reminders` `say` `snipe` `timestamp` `weather` |
 | Server | `addemoji` `autorole` `autoroleoff` `boosters` `emojis` `goodbye` `icon` `removeemoji` `roles` `serverbanner` `serverinfo` `setprefix` `topic` `triggers` `welcome` |
 | Social | `bio` `bite` `blush` `cry` `cuddle` `dance` `divorce` `feed` `handhold` `highfive` `hug` `kiss` `laugh` `marry` `partner` `pat` `poke` `profile` `rep` `slap` `tickle` `wave` |
-| Security | `antiinvite` `antilink` `antispam` `blockword` `minage` `security` `setlog` |
+| Security | `antiinvite` `antilink` `antispam` `blockword` `honeypot` `minage` `security` `setlog` |
+
+**Honeypot:** run `,honeypot create` in a channel nobody should use. It wipes the channel and posts "DO NOT CHAT IN THIS CHANNEL". Anyone who talks there (spam bots, mostly) gets that message and their last 50 messages in the server deleted. The owner and admins are never caught. `,honeypot remove` turns it off, `,honeypot list` shows them all.
 | Fun | `8ball` `choose` `clap` `coinflip` `emojify` `joke` `mock` `rate` `reverse` `roll` `rps` `ship` `trivia` `wyr` |
 | Economy | `addmoney` `balance` `beg` `daily` `deposit` `gamble` `leaderboard` `pay` `removemoney` `rob` `slots` `weekly` `withdraw` `work` |
 | Voice | `vcdeafen` `vcinfo` `vckick` `vclimit` `vclock` `vcmove` `vcmoveall` `vcmute` `vcrename` `vcundeafen` `vcunlock` `vcunmute` |
