@@ -1,7 +1,7 @@
 // Auto-responder: keyword triggers first (free + instant), then AI as a fallback.
 const { config } = require('./config');
 const { v2, box } = require('./ui');
-const { getHelpReply } = require('./ai');
+const { getHelpReply, isFreeChatUser } = require('./ai');
 
 const cooldowns = new Map(); // userId -> timestamp
 
@@ -35,8 +35,33 @@ function looksLikeQuestion(text) {
   return text.includes('?') || QUESTION_START.test(text.trim()) || HELP_HINTS.some((w) => hasWord(text, w));
 }
 
+/** Free chat people (config.ai.freeChatUsers) can talk to the bot by pinging it or replying to it, even when auto replies are paused. */
+async function talksToBot(message) {
+  if (message.mentions?.users?.has(message.client.user.id)) return true;
+  if (!message.reference?.messageId) return false;
+  const ref = await message.fetchReference().catch(() => null);
+  return ref?.author?.id === message.client.user.id;
+}
+
+async function freeChatReply(message, text) {
+  const last = cooldowns.get(message.author.id) || 0;
+  if (Date.now() - last < 3000) return;
+  cooldowns.set(message.author.id, Date.now());
+  await message.channel.sendTyping().catch(() => {});
+  const clean = text.replace(new RegExp(`<@!?${message.client.user.id}>`, 'g'), '').trim() || text;
+  const answer = await getHelpReply(`${message.author.username}: ${clean.slice(0, 1500)}`, await recentChat(message), { freeChat: true });
+  if (answer) return reply(message, answer);
+}
+
 async function handleAutoRespond(message) {
   const ar = config.autoRespond;
+  if (isFreeChatUser(message.author) && !message.author.bot && config.ai.enabled && process.env.AI_API_KEY) {
+    const free = message.content.trim();
+    if (free && await talksToBot(message)) return freeChatReply(message, free);
+    // auto replies on: their questions get a normal assistant answer too
+    const here = message.guild ? require('./settings').get(message.guild.id).autoRespond : null;
+    if ((here ?? ar.enabled) && free.length >= 4 && looksLikeQuestion(free)) return freeChatReply(message, free);
+  }
   const here = message.guild ? require('./settings').get(message.guild.id).autoRespond : null;
   if (!(here ?? ar.enabled)) return; // ,autorespond on/off wins over config.json
   if (message.author.bot && !ar.replyToBots) return;

@@ -59,6 +59,29 @@ function buildSystemPrompt() {
   ].join('\n');
 }
 
+/** People in config.ai.freeChatUsers (username or user id) get a normal assistant, not the support bot. */
+function isFreeChatUser(user) {
+  const list = (config.ai.freeChatUsers || []).map((x) => String(x).toLowerCase());
+  return Boolean(user) && (list.includes(String(user.id)) || list.includes(String(user.username).toLowerCase()));
+}
+
+function buildFreeChatPrompt() {
+  return [
+    `You are ${config.botName}, a general AI assistant in a Discord server, like a normal chat with Google's Gemini.`,
+    'Answer any question on any topic, helpfully and accurately: general knowledge, coding, writing, advice, maths, anything.',
+    'You are not limited to the knowledge base below. Use your own knowledge freely.',
+    `You also know about ${config.projectName}: when a question is about it, use the knowledge base below as the`,
+    'source of truth for its facts (and say so if it does not cover something instead of making it up).',
+    'Write naturally. Markdown is fine (Discord shows **bold**, lists and ```code```). Keep answers a sensible length',
+    'for a chat message: short for simple questions, longer only when needed, and never more than about 300 words.',
+    'You will see some recent chat for context. Answer only the NEW message, and reply with just your answer text.',
+    '',
+    '<knowledge_base>',
+    loadKnowledge(),
+    '</knowledge_base>',
+  ].join('\n');
+}
+
 /** Clean up AI-sounding bits the model sneaks in anyway: emoji, filler openers and sign-offs. */
 function humanize(text) {
   let t = String(text)
@@ -115,6 +138,8 @@ async function getHelpReply(newMessage, context = [], opts = {}) {
     return null;
   }
   callsToday++;
+
+  if (opts.freeChat) return freeChat(newMessage, context, { url, model, key });
 
   const userContent = ['<recent_chat>', ...context, '</recent_chat>', '<new_message>', newMessage, '</new_message>'];
   if (opts.direct) {
@@ -183,4 +208,33 @@ async function getHelpReply(newMessage, context = [], opts = {}) {
   }
 }
 
-module.exports = { getHelpReply, parseDecision, humanize };
+/** Normal assistant answer (plain text, no JSON) for config.ai.freeChatUsers. */
+async function freeChat(newMessage, context, { url, model, key }) {
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model,
+        max_tokens: 4000,
+        messages: [
+          { role: 'system', content: buildFreeChatPrompt() },
+          { role: 'user', content: ['<recent_chat>', ...context, '</recent_chat>', '<new_message>', newMessage, '</new_message>'].join('\n') },
+        ],
+      }),
+      signal: AbortSignal.timeout(45_000),
+    });
+    if (!res.ok) {
+      console.error('[ai] free chat API error', res.status, (await res.text()).slice(0, 300));
+      return null;
+    }
+    const data = await res.json();
+    const text = (data.choices?.[0]?.message?.content || '').trim();
+    return text ? text.slice(0, 3800) : null;
+  } catch (err) {
+    console.error('[ai] free chat failed:', err.message);
+    return null;
+  }
+}
+
+module.exports = { getHelpReply, parseDecision, humanize, isFreeChatUser };
