@@ -14,10 +14,18 @@ const { config, loadKnowledge } = require('./config');
 
 const PROVIDERS = {
   gemini: { url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: 'gemini-flash-latest' },
-  groq: { url: 'https://api.groq.com/openai/v1/chat/completions', model: '' },
+  groq: { url: 'https://api.groq.com/openai/v1/chat/completions', model: 'llama-3.3-70b-versatile' },
   openrouter: { url: 'https://openrouter.ai/api/v1/chat/completions', model: '' },
   openai: { url: 'https://api.openai.com/v1/chat/completions', model: '' },
 };
+
+/** Which provider the key belongs to: Groq keys start with gsk_, Gemini keys with AIza. Otherwise config.ai.provider. */
+function providerName(key = process.env.AI_API_KEY || '') {
+  if (key.startsWith('gsk_')) return 'groq';
+  if (key.startsWith('AIza')) return 'gemini';
+  if (key.startsWith('sk-or-')) return 'openrouter';
+  return config.ai.provider || 'gemini';
+}
 
 let callsToday = 0;
 let day = new Date().toDateString();
@@ -130,11 +138,13 @@ async function getHelpReply(newMessage, context = [], opts = {}) {
   if (!config.ai.enabled || !key) return null;
   if (!underDailyLimit()) return null;
 
-  const provider = PROVIDERS[config.ai.provider] || PROVIDERS.gemini;
+  const name = providerName(key);
+  const provider = PROVIDERS[name] || PROVIDERS.gemini;
   const url = config.ai.baseUrl || provider.url;
-  const model = config.ai.model || provider.model;
+  // config.ai.model only applies to the provider it was written for
+  const model = (name === (config.ai.provider || 'gemini') && config.ai.model) || provider.model;
   if (!model) {
-    console.error(`[ai] set "model" in config.json for provider "${config.ai.provider}"`);
+    console.error(`[ai] set "model" in config.json for provider "${name}"`);
     return null;
   }
   callsToday++;
@@ -185,7 +195,7 @@ async function getHelpReply(newMessage, context = [], opts = {}) {
 
     if (!res.ok) {
       const body = (await res.text()).slice(0, 300);
-      if (res.status === 401 || res.status === 403) console.error('[ai] AI_API_KEY was rejected. Check it in .env.');
+      if (res.status === 401 || res.status === 403 || /api key/i.test(body)) console.error(`[ai] AI_API_KEY was rejected by ${name}. Check it in .env.`);
       else if (res.status === 404) console.error(`[ai] model "${model}" not found. Change ai.model in config.json.`, body);
       else if (res.status === 429) console.warn('[ai] rate limited (free tier limit hit), skipping');
       else console.error('[ai] API error', res.status, body);
@@ -225,7 +235,10 @@ async function freeChat(newMessage, context, { url, model, key }) {
       signal: AbortSignal.timeout(45_000),
     });
     if (!res.ok) {
-      console.error('[ai] free chat API error', res.status, (await res.text()).slice(0, 300));
+      const body = (await res.text()).slice(0, 300);
+      console.error('[ai] free chat API error', res.status, body);
+      if (res.status === 401 || res.status === 403 || /api key/i.test(body)) return "my AI key isn't working right now, check AI_API_KEY in .env";
+      if (res.status === 429) return "i'm being rate limited, try again in a minute";
       return null;
     }
     const data = await res.json();
@@ -237,4 +250,4 @@ async function freeChat(newMessage, context, { url, model, key }) {
   }
 }
 
-module.exports = { getHelpReply, parseDecision, humanize, isFreeChatUser };
+module.exports = { getHelpReply, parseDecision, humanize, isFreeChatUser, providerName };

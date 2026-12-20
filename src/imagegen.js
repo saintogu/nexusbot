@@ -43,7 +43,7 @@ async function loadImages(urls) {
  */
 async function generateImage(prompt, imageUrls = []) {
   // GEMINI_API_KEY if set (so the chat AI can use groq etc.), otherwise AI_API_KEY when that is a gemini key
-  const key = process.env.GEMINI_API_KEY || ((config.ai.provider || 'gemini') === 'gemini' ? process.env.AI_API_KEY : null);
+  const key = process.env.GEMINI_API_KEY || (require('./ai').providerName() === 'gemini' ? process.env.AI_API_KEY : null);
   if (!key) throw new ImageError('nano banana needs a gemini key. put one in .env as GEMINI_API_KEY');
   const today = new Date().toDateString();
   if (today !== day) { day = today; imagesToday = 0; }
