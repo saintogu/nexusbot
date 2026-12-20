@@ -15,7 +15,7 @@ const {
 const store = require('./store');
 const { modLog } = require('./modlog');
 const { config } = require('./config');
-const { getHelpReply } = require('./ai');
+const { getHelpReply, isFreeChatUser } = require('./ai');
 const { v2, icon, textBox, line, embed, tagged, sentence, withAuthor, permName, formatDuration, parseDuration } = require('./ui');
 const { ArgError } = require('./args');
 const { execFileSync } = require('child_process');
@@ -569,7 +569,8 @@ const commands = [
       if (Date.now() - last < 20_000) throw new ArgError(`slow down, you can ask again <t:${Math.ceil((last + 20_000) / 1000)}:R>`);
       askCooldown.set(ctx.user.id, Date.now());
       if (ctx.isSlash) await ctx.interaction.deferReply();
-      const answer = await getHelpReply(`${ctx.user.username}: ${a.question}`, [], { direct: true, noFallback: true });
+      const free = isFreeChatUser(ctx.user);
+      const answer = await getHelpReply(`${ctx.user.username}: ${a.question}`, [], free ? { freeChat: true } : { direct: true, noFallback: true });
       const text = answer || "i'm not sure about that one. a helper or mod will get back to you";
       const payload = v2({ embeds: [tagged(ctx.user, text)] });
       return ctx.isSlash ? ctx.interaction.editReply(payload) : ctx.reply(payload);
