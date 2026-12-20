@@ -80,7 +80,7 @@ async function handlePrefix(message) {
   };
 
   try {
-    denyIfNotAllowed(access.check({ guild: message.guild, member: message.member, permissions: message.member.permissions, userId: message.author.id }, cmd), `${prefix}${cmd.name}`);
+    denyIfNotAllowed(access.check({ guild: message.guild, member: message.member, permissions: message.member.permissions, userId: message.author.id, username: message.author.username }, cmd), `${prefix}${cmd.name}`);
     const args = await parsePrefix(ctx, cmd.args, tokens);
     await cmd.run(ctx, args);
   } catch (err) {
@@ -115,7 +115,7 @@ async function handleSlash(interaction) {
   };
 
   try {
-    denyIfNotAllowed(access.check({ guild: interaction.guild, member: interaction.member, permissions: interaction.memberPermissions, userId: interaction.user.id }, cmd), `/${cmd.name}`);
+    denyIfNotAllowed(access.check({ guild: interaction.guild, member: interaction.member, permissions: interaction.memberPermissions, userId: interaction.user.id, username: interaction.user.username }, cmd), `/${cmd.name}`);
     const args = await parseSlash(ctx, cmd.args, interaction);
     await cmd.run(ctx, args);
   } catch (err) {
