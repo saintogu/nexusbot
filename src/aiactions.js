@@ -1,0 +1,155 @@
+// Moderation the AI proposes in free chat ("nexus warn everyone saying don't install this for Misguidance").
+// Safety rules:
+//   - only people on the AI whitelist get the tool, and only for commands they could run themselves
+//   - nothing happens until that same person clicks Confirm; everything is checked again at that moment
+//   - warn / mute / unmute only
+const {
+  MessageFlags, ContainerBuilder, TextDisplayBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, SeparatorBuilder,
+} = require('discord.js');
+const access = require('./access');
+const store = require('./store');
+const { modLog } = require('./modlog');
+const { canActOn } = require('./cmdutil');
+const { parseDuration, formatDuration, v2, embed, icon } = require('./ui');
+
+const ACTIONS = ['warn', 'mute', 'unmute'];
+const DEFAULT_MUTE = 10 * 60_000;
+const MAX_MUTE = 28 * 864e5;
+const EXPIRE_MS = 5 * 60_000;
+const pending = new Map(); // id -> { guildId, channelId, userId, actions, at }
+
+/** Which of the AI actions this person may use (same rules as typing the command). */
+function allowedActions(member) {
+  if (!member) return [];
+  const { findCommand: find } = require('./commands');
+  return ACTIONS.filter((name) => access.check({
+    guild: member.guild, member, permissions: member.permissions, userId: member.id, username: member.user.username,
+  }, find(name)).ok);
+}
+
+/** Recent chat with user ids, so the AI can say who it means. */
+async function chatWithIds(message, limit = 30) {
+  const history = await message.channel.messages.fetch({ limit, before: message.id }).catch(() => null);
+  if (!history) return [];
+  return [...history.values()].reverse()
+    .map((m) => `[id:${m.author.id}] ${m.author.username}${m.author.bot ? ' (bot)' : ''}: ${m.content.replace(/\n/g, ' ').slice(0, 200)}`);
+}
+
+/** Drops ids the bot can't or shouldn't touch; returns [{ member, note }]. */
+async function resolveTargets(guild, ctx, ids, action) {
+  const out = [];
+  for (const id of [...new Set(ids)]) {
+    if (!/^\d{15,21}$/.test(id)) continue;
+    const member = await guild.members.fetch(id).catch(() => null);
+    if (!member || member.user.bot) continue;
+    try {
+      canActOn(ctx, member, action);
+    } catch (err) {
+      out.push({ member, skip: err.message });
+      continue;
+    }
+    if (action === 'unmute' && !member.isCommunicationDisabled()) { out.push({ member, skip: "isn't muted" }); continue; }
+    out.push({ member });
+  }
+  return out;
+}
+
+const label = (a) => {
+  if (a.action === 'mute') return `Mute (${formatDuration(a.ms)})`;
+  return a.action === 'warn' ? 'Warn' : 'Unmute';
+};
+
+/**
+ * Shows the AI's plan with Confirm / Cancel. Returns the message payload, or null if there's nothing to do.
+ */
+async function proposal(message, aiText, actions) {
+  const ctx = { user: message.author, member: message.member, guild: message.guild, client: message.client };
+  const plan = [];
+  for (const a of actions) {
+    const ms = a.action === 'mute' ? Math.min(parseDuration(a.duration) || DEFAULT_MUTE, MAX_MUTE) : null;
+    const targets = await resolveTargets(message.guild, ctx, a.userIds, a.action);
+    const ok = targets.filter((t) => !t.skip);
+    if (targets.length) plan.push({ action: a.action, reason: a.reason, ms, targets, ids: ok.map((t) => t.member.id) });
+  }
+  const runnable = plan.filter((p) => p.ids.length);
+
+  const lines = [];
+  if (aiText) lines.push(aiText.slice(0, 1500), '');
+  for (const p of plan) {
+    lines.push(`**${label(p)}** for *${p.reason}*`);
+    for (const t of p.targets) lines.push(t.skip ? `-# ~~${t.member.user.username}~~ (${t.skip})` : `- ${t.member} (${t.member.user.username})`);
+  }
+  if (!runnable.length) {
+    lines.push(plan.length ? '-# Nothing left to do.' : `${icon('warn')} I couldn't find anyone in the chat that fits.`);
+    return { components: [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n').slice(0, 3900)))], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
+  }
+
+  const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  pending.set(id, { guildId: message.guild.id, userId: message.author.id, plan: runnable, at: Date.now() });
+  setTimeout(() => pending.delete(id), EXPIRE_MS).unref?.();
+  lines.push('', `-# Nothing happens until you confirm. Expires in 5 minutes.`);
+  const box = new ContainerBuilder()
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n').slice(0, 3900)))
+    .addSeparatorComponents(new SeparatorBuilder())
+    .addActionRowComponents(new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`aiact:yes:${id}:${message.author.id}`).setLabel('Confirm').setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId(`aiact:no:${id}:${message.author.id}`).setLabel('Cancel').setStyle(ButtonStyle.Secondary),
+    ));
+  return { components: [box], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
+}
+
+/** Runs one planned action for one member. Returns a result line. */
+async function runOne(ctx, p, member) {
+  const reason = p.reason;
+  canActOn(ctx, member, p.action); // roles may have changed since the proposal
+  if (p.action === 'warn') {
+    const count = store.addWarning(ctx.guild.id, member.id, ctx.user.id, reason);
+    member.send(v2({ embeds: [embed(`You got a warning in **${ctx.guild.name}** for ${reason}`)] })).catch(() => {});
+    modLog(ctx.guild, { action: `warn #${count} (via ai)`, target: member.user, moderator: ctx.user, reason });
+    return `${icon('approve')} warned ${member} (warning ${count})`;
+  }
+  if (p.action === 'mute') {
+    await member.timeout(p.ms, `${reason} (by ${ctx.user.username} via ai)`);
+    modLog(ctx.guild, { action: `mute (${formatDuration(p.ms)}, via ai)`, target: member.user, moderator: ctx.user, reason });
+    return `${icon('approve')} muted ${member} for ${formatDuration(p.ms)}`;
+  }
+  await member.timeout(null, `${reason} (by ${ctx.user.username} via ai)`);
+  modLog(ctx.guild, { action: 'unmute (via ai)', target: member.user, moderator: ctx.user, reason });
+  return `${icon('approve')} unmuted ${member}`;
+}
+
+/** Confirm / Cancel buttons. */
+async function handleButton(i) {
+  if (!i.customId?.startsWith('aiact:')) return false;
+  const [, kind, id, ownerId] = i.customId.split(':');
+  const box = (text) => ({ components: [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(text.slice(0, 3900)))], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+  try {
+    if (i.user.id !== ownerId) {
+      return void (await i.reply({ ...box(`${icon('warn')} only the person who asked can confirm this`), flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral }));
+    }
+    const job = pending.get(id);
+    if (kind === 'no') { pending.delete(id); return void (await i.update(box(`${icon('warn')} Cancelled, nothing was done.`))); }
+    if (!job || Date.now() - job.at > EXPIRE_MS) return void (await i.update(box(`${icon('warn')} This expired (or the bot restarted). Ask again.`)));
+    pending.delete(id);
+    await i.update(box('Working on it...'));
+
+    const member = await i.guild.members.fetch(i.user.id);
+    const ctx = { user: i.user, member, guild: i.guild, client: i.client };
+    const allowed = allowedActions(member);
+    const results = [];
+    for (const p of job.plan) {
+      if (!allowed.includes(p.action)) { results.push(`${icon('deny')} you can't ${p.action} anymore`); continue; }
+      for (const uid of p.ids) {
+        const target = await i.guild.members.fetch(uid).catch(() => null);
+        if (!target) { results.push(`${icon('deny')} <@${uid}> left the server`); continue; }
+        try { results.push(await runOne(ctx, p, target)); } catch (err) { results.push(`${icon('deny')} ${target}: ${err.message}`); }
+      }
+    }
+    await i.editReply(box(`**Done** (confirmed by ${i.user})\n${results.join('\n')}`));
+  } catch (err) {
+    console.error('[ai actions] button failed:', err.message);
+  }
+  return true;
+}
+
+module.exports = { allowedActions, chatWithIds, proposal, handleButton, ACTIONS };
