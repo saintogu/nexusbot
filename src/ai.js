@@ -14,7 +14,7 @@ const { config } = require('./config');
 
 const PROVIDERS = {
   gemini: { url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: 'gemini-flash-latest' },
-  groq: { url: 'https://api.groq.com/openai/v1/chat/completions', model: 'llama-3.3-70b-versatile' },
+  groq: { url: 'https://api.groq.com/openai/v1/chat/completions', model: 'openai/gpt-oss-120b' },
   openrouter: { url: 'https://openrouter.ai/api/v1/chat/completions', model: '' },
   openai: { url: 'https://api.openai.com/v1/chat/completions', model: '' },
 };
