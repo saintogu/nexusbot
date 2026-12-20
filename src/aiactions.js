@@ -2,7 +2,7 @@
 // Safety rules:
 //   - only people on the AI whitelist get the tool, and only for commands they could run themselves
 //   - nothing happens until that same person clicks Confirm; everything is checked again at that moment
-//   - warn / mute / unmute only
+//   - warn / unwarn / mute / unmute only
 const {
   MessageFlags, ContainerBuilder, TextDisplayBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, SeparatorBuilder,
 } = require('discord.js');
@@ -12,7 +12,7 @@ const { modLog } = require('./modlog');
 const { canActOn } = require('./cmdutil');
 const { parseDuration, formatDuration, v2, embed, icon } = require('./ui');
 
-const ACTIONS = ['warn', 'mute', 'unmute'];
+const ACTIONS = ['warn', 'unwarn', 'mute', 'unmute'];
 const DEFAULT_MUTE = 10 * 60_000;
 const MAX_MUTE = 28 * 864e5;
 const EXPIRE_MS = 5 * 60_000;
@@ -27,12 +27,34 @@ function allowedActions(member) {
   }, find(name)).ok);
 }
 
-/** Recent chat with user ids, so the AI can say who it means. */
+/** Text of a message, including Components V2 cards (their text is in text displays, not content). */
+function textOf(m) {
+  const parts = [m.content || ''];
+  const walk = (c) => {
+    const j = c?.toJSON ? c.toJSON() : c;
+    if (!j) return;
+    if (j.type === 10 && j.content) parts.push(j.content);
+    for (const k of j.components || []) walk(k);
+  };
+  for (const c of m.components || []) walk(c);
+  for (const e of m.embeds || []) parts.push(e.description || '');
+  return parts.join(' ').replace(/<@!?(\d+)>/g, '<@$1>').replace(/\s+/g, ' ').trim();
+}
+
+/** Recent chat with user ids, so the AI can say who it means, plus how many warnings those people have. */
 async function chatWithIds(message, limit = 30) {
   const history = await message.channel.messages.fetch({ limit, before: message.id }).catch(() => null);
   if (!history) return [];
-  return [...history.values()].reverse()
-    .map((m) => `[id:${m.author.id}] ${m.author.username}${m.author.bot ? ' (bot)' : ''}: ${m.content.replace(/\n/g, ' ').slice(0, 200)}`);
+  const msgs = [...history.values()].reverse();
+  const lines = msgs.map((m) => `[id:${m.author.id}] ${m.author.username}${m.author.bot ? ' (bot)' : ''}: ${textOf(m).slice(0, 300)}`);
+  const ids = new Set();
+  for (const m of msgs) {
+    if (!m.author.bot) ids.add(m.author.id);
+    for (const [, id] of textOf(m).matchAll(/<@(\d+)>/g)) ids.add(id);
+  }
+  const warned = [...ids].map((id) => [id, store.getWarnings(message.guild.id, id).length]).filter(([, n]) => n);
+  if (warned.length) lines.push('', 'Warnings on record right now: ' + warned.map(([id, n]) => `[id:${id}] ${n}`).join(', '));
+  return lines;
 }
 
 /** Drops ids the bot can't or shouldn't touch; returns [{ member, note }]. */
@@ -49,6 +71,7 @@ async function resolveTargets(guild, ctx, ids, action) {
       continue;
     }
     if (action === 'unmute' && !member.isCommunicationDisabled()) { out.push({ member, skip: "isn't muted" }); continue; }
+    if (action === 'unwarn' && !store.getWarnings(guild.id, member.id).length) { out.push({ member, skip: 'has no warnings' }); continue; }
     out.push({ member });
   }
   return out;
@@ -56,6 +79,7 @@ async function resolveTargets(guild, ctx, ids, action) {
 
 const label = (a) => {
   if (a.action === 'mute') return `Mute (${formatDuration(a.ms)})`;
+  if (a.action === 'unwarn') return a.all ? 'Remove all warnings' : 'Remove latest warning';
   return a.action === 'warn' ? 'Warn' : 'Unmute';
 };
 
@@ -69,7 +93,7 @@ async function proposal(message, aiText, actions) {
     const ms = a.action === 'mute' ? Math.min(parseDuration(a.duration) || DEFAULT_MUTE, MAX_MUTE) : null;
     const targets = await resolveTargets(message.guild, ctx, a.userIds, a.action);
     const ok = targets.filter((t) => !t.skip);
-    if (targets.length) plan.push({ action: a.action, reason: a.reason, ms, targets, ids: ok.map((t) => t.member.id) });
+    if (targets.length) plan.push({ action: a.action, reason: a.reason, ms, all: Boolean(a.all), targets, ids: ok.map((t) => t.member.id) });
   }
   const runnable = plan.filter((p) => p.ids.length);
 
@@ -107,6 +131,18 @@ async function runOne(ctx, p, member) {
     member.send(v2({ embeds: [embed(`You got a warning in **${ctx.guild.name}** for ${reason}`)] })).catch(() => {});
     modLog(ctx.guild, { action: `warn #${count} (via ai)`, target: member.user, moderator: ctx.user, reason });
     return `${icon('approve')} warned ${member} (warning ${count})`;
+  }
+  if (p.action === 'unwarn') {
+    const list = store.getWarnings(ctx.guild.id, member.id);
+    if (!list.length) return `${icon('warn')} ${member} has no warnings`;
+    if (p.all) {
+      const n = store.clearWarnings(ctx.guild.id, member.id);
+      modLog(ctx.guild, { action: `clear ${n} warnings (via ai)`, target: member.user, moderator: ctx.user, reason });
+      return `${icon('approve')} removed all ${n} warning${n === 1 ? '' : 's'} from ${member}`;
+    }
+    const removed = store.removeWarning(ctx.guild.id, member.id, list.length);
+    modLog(ctx.guild, { action: `unwarn #${list.length} (via ai)`, target: member.user, moderator: ctx.user, reason: removed?.reason });
+    return `${icon('approve')} removed warning ${list.length} from ${member} (${removed?.reason || 'no reason'})`;
   }
   if (p.action === 'mute') {
     await member.timeout(p.ms, `${reason} (by ${ctx.user.username} via ai)`);
@@ -152,4 +188,4 @@ async function handleButton(i) {
   return true;
 }
 
-module.exports = { allowedActions, chatWithIds, proposal, handleButton, ACTIONS };
+module.exports = { textOf, allowedActions, chatWithIds, proposal, handleButton, ACTIONS };

@@ -278,7 +278,8 @@ function moderateTool(actions) {
     type: 'function',
     function: {
       name: 'moderate',
-      description: 'Propose a moderation action on server members. Only use it when the person you are talking to clearly ' +
+      description: 'Propose a moderation action on server members (warn, unwarn = remove a warning, mute = timeout, unmute). ' +
+        'Only use it when the person you are talking to clearly ' +
         'asks you to moderate. Pick the users from the recent chat (their [id:...]) based on what they actually wrote. ' +
         'A moderator confirms it before anything happens. Call it once per action type.',
       parameters: {
@@ -288,6 +289,7 @@ function moderateTool(actions) {
           user_ids: { type: 'array', items: { type: 'string' }, description: 'the numeric user ids from [id:...] in the chat' },
           reason: { type: 'string', description: 'short reason, use the exact wording the moderator asked for if they gave one' },
           duration: { type: 'string', description: 'mute length like 10m, 1h, 1d (mute only)' },
+          all: { type: 'boolean', description: 'unwarn only: true removes all their warnings, false (default) removes their latest one' },
         },
         required: ['action', 'user_ids', 'reason'],
       },
@@ -303,7 +305,10 @@ async function freeChat(newMessage, context, { url, model, key }, retried = fals
   const done = (text, actions = []) => (tools ? { text, actions } : text);
   const messages = [
     { role: 'system', content: buildFreeChatPrompt() + (tools ? '\n\nYou can also moderate when asked (see the moderate tool). ' +
-      'Chat lines look like "[id:123] name: text". Only act on what people really wrote; if nobody fits, say so instead of calling the tool.' : '') },
+      'Chat lines look like "[id:123] name: text"; your own earlier actions show up as your (bot) messages, like "warned <@123>". ' +
+      'Use that and the warning counts to work out who "them" or "the people you just warned" means. ' +
+      'Only act on what people really wrote; if nobody fits, say so instead of calling the tool. ' +
+      'Never claim you did something: the moderator still has to press Confirm.' : '') },
     { role: 'user', content: ['<recent_chat>', ...context, '</recent_chat>', '<new_message>', newMessage, '</new_message>'].join('\n') },
   ];
   const body = { model, max_tokens: 1500, messages };
@@ -346,7 +351,7 @@ async function freeChat(newMessage, context, { url, model, key }, retried = fals
       try {
         const args = JSON.parse(call.function.arguments || '{}');
         if (tools?.includes(args.action) && Array.isArray(args.user_ids)) {
-          actions.push({ action: args.action, userIds: args.user_ids.map(String).slice(0, 25), reason: String(args.reason || 'no reason given').slice(0, 300), duration: args.duration ? String(args.duration) : null });
+          actions.push({ action: args.action, userIds: args.user_ids.map(String).slice(0, 25), reason: String(args.reason || 'no reason given').slice(0, 300), duration: args.duration ? String(args.duration) : null, all: args.all === true });
         }
       } catch { /* bad arguments from the model */ }
     }
