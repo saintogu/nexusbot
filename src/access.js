@@ -1,6 +1,6 @@
 // Who can use which command.
 //
-// 1. The server owner and anyone with Administrator can use everything.
+// 1. The server owner, anyone with Administrator and the bot's owner can use everything.
 // 2. A blacklisted role (for the command or its whole module) blocks it, even if you have the permission.
 // 3. A whitelisted role lets you use it, even without the permission.
 // 4. Otherwise you need the command's permission. Commands without one in the moderation, server,
@@ -33,7 +33,7 @@ const roleIds = (member) => (member?.roles?.cache ? [...member.roles.cache.keys(
  * @returns {{ ok: true } | { ok: false, why: 'blacklisted' | 'permission', perm?: bigint }}
  */
 function check({ guild, member, permissions, userId, username }, cmd) {
-  if (userId === guild.ownerId || permissions?.has(P.Administrator)) return { ok: true };
+  if (userId === guild.ownerId || permissions?.has(P.Administrator) || require('./owners').isBotOwner(userId)) return { ok: true };
   const rules = rulesFor(guild.id, cmd);
   const roles = new Set(roleIds(member));
   if (rules.deny.some((id) => roles.has(id))) return { ok: false, why: 'blacklisted' };

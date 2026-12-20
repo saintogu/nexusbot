@@ -21,7 +21,7 @@ function targetOf(raw) {
   return { key: cmd.name, label: `\`${cmd.name}\``, cmds: [cmd] };
 }
 
-const isBoss = (ctx) => ctx.user.id === ctx.guild.ownerId || ctx.member.permissions.has(P.Administrator);
+const isBoss = (ctx) => ctx.user.id === ctx.guild.ownerId || ctx.member.permissions.has(P.Administrator) || require('../owners').isBotOwner(ctx.user.id);
 
 /** Whitelisting hands out access, so you can only do it for commands you could use yourself. */
 function mustHoldPerms(ctx, target) {
