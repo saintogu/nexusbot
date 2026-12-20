@@ -13,6 +13,7 @@ const { canActOn } = require('./cmdutil');
 const { parseDuration, formatDuration, v2, embed, icon } = require('./ui');
 
 const ACTIONS = ['warn', 'unwarn', 'mute', 'unmute'];
+const actionLog = require('./db').db('aiactions'); // guildId -> last 30 actions done through the AI
 const DEFAULT_MUTE = 10 * 60_000;
 const MAX_MUTE = 28 * 864e5;
 const EXPIRE_MS = 5 * 60_000;
@@ -51,6 +52,18 @@ async function chatWithIds(message, limit = 30) {
   for (const m of msgs) {
     if (!m.author.bot) ids.add(m.author.id);
     for (const [, id] of textOf(m).matchAll(/<@(\d+)>/g)) ids.add(id);
+  }
+  const done = actionLog.get(message.guild.id, []).filter((e) => Date.now() - e.at < 7 * 864e5).slice(-15);
+  if (done.length) {
+    lines.push('', 'Moderation you carried out recently (newest last):');
+    for (const e of done) lines.push(`- ${new Date(e.at).toISOString().slice(0, 16).replace('T', ' ')} ${e.action} [id:${e.userId}] ${e.username} for "${e.reason}" (asked by ${e.by})`);
+    for (const e of done) ids.add(e.userId);
+  }
+  const recent = store.recentWarnings(message.guild.id, Date.now() - 864e5).slice(-20);
+  if (recent.length) {
+    lines.push('', 'Warnings given in this server in the last 24 hours (oldest first):');
+    for (const w of recent) lines.push(`- [id:${w.userId}] warning ${w.n} for "${w.reason}" by [id:${w.modId}], ${Math.round((Date.now() - w.at) / 60000)} min ago`);
+    for (const w of recent) ids.add(w.userId);
   }
   const warned = [...ids].map((id) => [id, store.getWarnings(message.guild.id, id).length]).filter(([, n]) => n);
   if (warned.length) lines.push('', 'Warnings on record right now: ' + warned.map(([id, n]) => `[id:${id}] ${n}`).join(', '));
@@ -122,8 +135,20 @@ async function proposal(message, aiText, actions) {
   return { components: [box], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
 }
 
+function remember(guildId, entry) {
+  actionLog.update(guildId, (list) => [...list, { ...entry, at: Date.now() }].slice(-30), []);
+}
+
 /** Runs one planned action for one member. Returns a result line. */
 async function runOne(ctx, p, member) {
+  const line = await doOne(ctx, p, member);
+  if (line.startsWith(icon('approve'))) {
+    remember(ctx.guild.id, { action: p.action, userId: member.id, username: member.user.username, reason: p.reason, by: ctx.user.username });
+  }
+  return line;
+}
+
+async function doOne(ctx, p, member) {
   const reason = p.reason;
   canActOn(ctx, member, p.action); // roles may have changed since the proposal
   if (p.action === 'warn') {

@@ -304,9 +304,12 @@ function moderateTool(actions) {
 async function freeChat(newMessage, context, { url, model, key }, retried = false, tools = null) {
   const done = (text, actions = []) => (tools ? { text, actions } : text);
   const messages = [
-    { role: 'system', content: buildFreeChatPrompt() + (tools ? '\n\nYou can also moderate when asked (see the moderate tool). ' +
-      'Chat lines look like "[id:123] name: text"; your own earlier actions show up as your (bot) messages, like "warned <@123>". ' +
-      'Use that and the warning counts to work out who "them" or "the people you just warned" means. ' +
+    { role: 'system', content: buildFreeChatPrompt() + (tools ? '\n\nMODERATION: you have a working "moderate" tool. ' +
+      `Right now you CAN do these actions: ${tools.join(', ')} (unwarn = remove a warning, unmute = end a timeout). ` +
+      'If any of your earlier messages in the chat said you cannot do one of these, that is outdated: ignore it and use the tool. ' +
+      'Chat lines look like "[id:123] name: text"; your own earlier actions show up as your (bot) messages and in the ' +
+      '"Moderation you carried out recently" list. Use that and the warning counts to work out who "them" or ' +
+      '"the people you warned" means. When the moderator asks for one of these actions, call the tool (do not just talk about it). ' +
       'Only act on what people really wrote; if nobody fits, say so instead of calling the tool. ' +
       'Never claim you did something: the moderator still has to press Confirm.' : '') },
     { role: 'user', content: ['<recent_chat>', ...context, '</recent_chat>', '<new_message>', newMessage, '</new_message>'].join('\n') },
