@@ -42,6 +42,14 @@ async function discoverModel(url, key) {
 }
 const modelProblem = (status, body) => (status === 400 || status === 404) && /model/i.test(body) && !/api key/i.test(body);
 
+// A rejected key fails the same way every time: pause the AI for 10 minutes and log it once, instead of every message.
+let keyBrokenUntil = 0;
+function keyRejected(name) {
+  if (Date.now() < keyBrokenUntil) return;
+  keyBrokenUntil = Date.now() + 10 * 60_000;
+  console.error(`[ai] AI_API_KEY was rejected by ${name}. Check it in .env, then: pm2 restart nexusbot --update-env (AI paused for 10 minutes)`);
+}
+
 let callsToday = 0;
 let day = new Date().toDateString();
 
@@ -156,6 +164,7 @@ function parseDecision(text) {
 async function getHelpReply(newMessage, context = [], opts = {}) {
   const key = process.env.AI_API_KEY;
   if (!config.ai.enabled || !key) return null;
+  if (Date.now() < keyBrokenUntil) return opts.freeChat ? "my AI key isn't working right now, check AI_API_KEY in .env" : null;
   if (!underDailyLimit()) return null;
 
   const name = providerName(key);
@@ -230,7 +239,7 @@ async function getHelpReply(newMessage, context = [], opts = {}) {
 
     if (!res.ok) {
       const body = (await res.text()).slice(0, 300);
-      if (res.status === 401 || res.status === 403 || /api key/i.test(body)) console.error(`[ai] AI_API_KEY was rejected by ${name}. Check it in .env.`);
+      if (res.status === 401 || res.status === 403 || /api key/i.test(body)) keyRejected(name);
       else if (res.status === 404) console.error(`[ai] model "${model}" not found. Change ai.model in config.json.`, body);
       else if (res.status === 429) console.warn('[ai] rate limited (free tier limit hit), skipping');
       else console.error('[ai] API error', res.status, body);
@@ -271,8 +280,11 @@ async function freeChat(newMessage, context, { url, model, key }, retried = fals
     });
     if (!res.ok) {
       const body = (await res.text()).slice(0, 300);
+      if (res.status === 401 || res.status === 403 || /api key/i.test(body)) {
+        keyRejected(providerName(key));
+        return "my AI key isn't working right now, check AI_API_KEY in .env";
+      }
       console.error(`[ai] free chat API error ${res.status} (model ${model})`, body);
-      if (res.status === 401 || res.status === 403 || /api key/i.test(body)) return "my AI key isn't working right now, check AI_API_KEY in .env";
       if (res.status === 429) return "i'm being rate limited, try again in a minute";
       if (res.status === 413) return 'that was too much for the free AI plan at once, try a shorter question';
       if (!retried && modelProblem(res.status, body)) {
