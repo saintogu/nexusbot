@@ -145,11 +145,11 @@ The panel installs the packages from `package.json` by itself. Renew the server 
 You can run the bot on a second phone as a backup. It stays offline while the main one runs and
 only takes over if the main one goes quiet for 3 minutes, so there are no double replies.
 
-1. Set it up the normal way (`git clone`, then `bash setup.sh`).
-2. When setup asks "main or backup", type `backup` (or put `BOT_ROLE=backup` in `.env`).
+1. Make a text channel the bot can post in, ideally in a private server of your own so players never see it, and copy its ID.
+2. On **both** phones put `STATUS_CHANNEL_ID=<that id>` in `.env`.
+3. On the backup phone also put `BOT_ROLE=backup` (or answer `backup` when setup asks), then `pm2 restart nexusbot`.
 
-The main bot makes a private `#nexusbot-status` channel and posts a check-in there every 30 seconds
-(it needs Manage Channels for that). Don't delete it. Warnings saved on one phone aren't copied to the other.
+The main phone posts a check-in there every 30 seconds. Without `STATUS_CHANNEL_ID` the backup mode is off and the bot never makes or touches any channel. Warnings, coins and other saved data aren't copied between phones.
 
 ## Auto-update from GitHub
 

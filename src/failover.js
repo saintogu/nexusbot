@@ -1,33 +1,22 @@
 // Lets a second phone run the bot as a backup without double replies.
 //
-// BOT_ROLE=main   (default) logs in normally and, every 30s, writes "main alive <time>"
-//                 into a private #nexusbot-status channel it creates itself.
+// Off unless STATUS_CHANNEL_ID is set in .env on BOTH phones: the id of a channel the bot can post in,
+// ideally in a private server of your own (players never need to see it). The bot never makes channels.
+//
+// BOT_ROLE=main   (default) logs in normally and, every 30s, writes "main alive <time>" in that channel.
 // BOT_ROLE=backup stays offline and only reads that channel. If main hasn't written
 //                 for 3 minutes, backup logs in and takes over. When main is back,
 //                 backup exits and pm2 restarts it in standby again.
-const { REST, Routes, ChannelType, PermissionFlagsBits } = require('discord.js');
+const { REST, Routes, ChannelType } = require('discord.js');
 
-const CHANNEL_NAME = 'nexusbot-status';
+const STATUS_CHANNEL_ID = (process.env.STATUS_CHANNEL_ID || '').trim();
+const OLD_CHANNEL_NAME = 'nexusbot-status';
+const OLD_TOPIC_START = 'nexusbot uses this to tell the backup phone';
 const BEAT_MS = 30_000;
 const STALE_MS = 3 * 60_000;
 const role = (process.env.BOT_ROLE || 'main').toLowerCase() === 'backup' ? 'backup' : 'main';
 
 const rest = new REST().setToken(process.env.DISCORD_TOKEN || '');
-
-async function guildIds() {
-  if (process.env.GUILD_ID) return [process.env.GUILD_ID];
-  const guilds = await rest.get(Routes.userGuilds());
-  return guilds.map((g) => g.id);
-}
-
-async function findStatusChannel() {
-  for (const id of await guildIds()) {
-    const channels = await rest.get(Routes.guildChannels(id)).catch(() => []);
-    const ch = channels.find((c) => c.name === CHANNEL_NAME && c.type === ChannelType.GuildText);
-    if (ch) return ch.id;
-  }
-  return null;
-}
 
 /** Time of main's last heartbeat, or 0 if there is none. */
 async function lastBeat(channelId) {
@@ -37,22 +26,24 @@ async function lastBeat(channelId) {
 }
 
 /** Main: make the status channel if needed and keep writing heartbeats. */
+/** Older versions made a #nexusbot-status channel by themselves. Delete those (only ones the bot made). */
+async function removeOldStatusChannels(client) {
+  for (const guild of client.guilds.cache.values()) {
+    const old = guild.channels.cache.filter((c) => c.name === OLD_CHANNEL_NAME && c.type === ChannelType.GuildText && c.topic?.startsWith(OLD_TOPIC_START) && c.id !== STATUS_CHANNEL_ID);
+    for (const ch of old.values()) {
+      await ch.delete('nexusbot no longer uses this channel').then(() => console.log(`[failover] deleted old #${OLD_CHANNEL_NAME} in ${guild.name}`)).catch(() => {});
+    }
+  }
+}
+
+/** Main: keep writing heartbeats into STATUS_CHANNEL_ID (if set). */
 async function startHeartbeat(client) {
-  const guild = process.env.GUILD_ID ? await client.guilds.fetch(process.env.GUILD_ID).catch(() => null) : client.guilds.cache.first();
-  if (!guild) return;
-  let channel = guild.channels.cache.find((c) => c.name === CHANNEL_NAME && c.type === ChannelType.GuildText);
-  if (!channel) {
-    channel = await guild.channels.create({
-      name: CHANNEL_NAME,
-      type: ChannelType.GuildText,
-      topic: 'nexusbot uses this to tell the backup phone it is online. you can mute it, just don\'t delete it.',
-      permissionOverwrites: [
-        { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
-        { id: client.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages] },
-      ],
-    }).catch((err) => { console.error(`[failover] couldn't create #${CHANNEL_NAME}:`, err.message); return null; });
-    if (!channel) return;
-    console.log(`[failover] made #${CHANNEL_NAME} in ${guild.name}`);
+  await removeOldStatusChannels(client).catch(() => {});
+  if (!STATUS_CHANNEL_ID) return;
+  const channel = await client.channels.fetch(STATUS_CHANNEL_ID).catch(() => null);
+  if (!channel?.isTextBased()) {
+    console.error(`[failover] can't use STATUS_CHANNEL_ID ${STATUS_CHANNEL_ID}: channel not found or not a text channel`);
+    return;
   }
   let msg = (await channel.messages.fetch({ limit: 1 }).catch(() => null))?.first();
   if (msg?.author.id !== client.user.id) msg = null;
@@ -71,14 +62,17 @@ async function startHeartbeat(client) {
 
 /** Backup: wait until main is gone, then call start(). Once running, exit when main comes back. */
 async function runAsBackup(start) {
+  if (!STATUS_CHANNEL_ID) {
+    console.error('[failover] backup mode needs STATUS_CHANNEL_ID in .env (same channel as the main phone). staying offline');
+    return;
+  }
   console.log('[failover] backup mode: waiting, main phone has the bot');
-  let channelId = null;
+  const channelId = STATUS_CHANNEL_ID;
   let running = false;
   let startedAt = 0;
   const check = async () => {
     try {
-      channelId = channelId || (await findStatusChannel());
-      const beat = channelId ? await lastBeat(channelId) : 0;
+      const beat = await lastBeat(channelId);
       const mainUp = Date.now() - beat < STALE_MS;
       if (!running && !mainUp) {
         console.log(`[failover] main hasn't checked in${beat ? ` since ${new Date(beat).toLocaleTimeString()}` : ''}, taking over`);
