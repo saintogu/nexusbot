@@ -37,7 +37,7 @@ In `config.json`: `description` changes the text on the help card, `helpBanner` 
 
 Social, fun, economy and manipulation are prefix only (Discord allows 100 slash commands per bot). Everything else also works as a slash command.
 
-**Honeypot:** run `,honeypot create` in a channel nobody should use. It wipes the channel and posts "DO NOT CHAT IN THIS CHANNEL". Anyone who talks there (spam bots, mostly) gets that message and their last 50 messages in the server deleted. The owner and admins are never caught. `,honeypot remove` turns it off, `,honeypot list` shows them all.
+**Honeypot:** run `,honeypot create` in a channel nobody should use. It wipes the channel and posts a "DO NOT SEND MESSAGES IN THIS CHANNEL" warning with a honey pot (Twemoji, CC-BY 4.0) and a "Caught: N" counter. Run it again in a trap channel to repost the warning. Anyone who talks there (spam bots, mostly) gets that message and their last 50 messages in the server deleted. The owner and admins are never caught. `,honeypot remove` turns it off, `,honeypot list` shows them all.
 
 **Who can use what:** commands that need a permission (ban needs Ban Members, and so on) only work for people with it. Moderation, server, security and voice commands that don't name one still need Manage Messages, Manage Server, Manage Server and Move Members, so regular members can't use them. The server owner and admins can use everything. To change that per role:
 

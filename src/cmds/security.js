@@ -198,7 +198,7 @@ module.exports = [
     short: 'a trap channel that catches spam bots',
     info: 'turns this channel into a trap for spam bots. `create` wipes the channel (it asks first) and posts a warning not to chat there. ' +
       'anyone who talks in it gets that message and their last 50 messages in the whole server deleted. the owner and admins are never caught. ' +
-      '`remove` turns it back into a normal channel, `list` shows every trap channel.',
+      'run `create` again in a trap channel to repost the warning. `remove` turns it back into a normal channel, `list` shows every trap channel.',
     args: [{ name: 'action', type: 'word', required: true, description: 'create, remove or list' }],
     example: 'honeypot create',
     async run(ctx, a) {
@@ -213,10 +213,16 @@ module.exports = [
         return ctx.ok(`${ctx.channel} is a normal channel again`);
       }
       if (action !== 'create') throw new UsageError('action', false);
-      if (honeypot.isHoneypot(ctx.guild.id, ctx.channel.id)) throw new ArgError('this channel is already a honeypot');
+      if (honeypot.isHoneypot(ctx.guild.id, ctx.channel.id)) {
+        // already a trap: just post the warning again (e.g. after a design update)
+        await honeypot.postCard(ctx.channel);
+        if (ctx.isSlash) await ctx.interaction.reply({ content: 'posted the warning again', flags: require('discord.js').MessageFlags.Ephemeral });
+        else ctx.message.delete().catch(() => {});
+        return;
+      }
 
       const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType } = require('discord.js');
-      const { tagged, v2, box } = require('../ui');
+      const { tagged, v2 } = require('../ui');
       const row = new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId('honeypot:yes').setLabel('Yes, make it a honeypot').setStyle(ButtonStyle.Danger),
         new ButtonBuilder().setCustomId('honeypot:no').setLabel('Cancel').setStyle(ButtonStyle.Secondary),
@@ -238,10 +244,7 @@ module.exports = [
       await fresh.setPosition(old.position).catch(() => {});
       await old.delete(`honeypot by ${ctx.user.username}`);
       honeypot.add(ctx.guild.id, fresh.id);
-      await fresh.send(v2({ embeds: [box(
-        `# ${require('../ui').icon('warn')} DO NOT CHAT IN THIS CHANNEL\n` +
-        'This channel is a trap for spam bots. If you send anything here, that message and your last 50 messages in this server get deleted.',
-      )] }));
+      await honeypot.postCard(fresh);
       require('../modlog').modLog(ctx.guild, { action: `honeypot made in #${fresh.name}`, moderator: ctx.user });
     },
   },

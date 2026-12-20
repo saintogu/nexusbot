@@ -1,7 +1,14 @@
 // Honeypot channels: a channel nobody should ever type in. Spam bots post everywhere,
 // so anyone who talks there gets that message and their last 50 messages in the whole server deleted.
-const { PermissionFlagsBits: P, ChannelType } = require('discord.js');
+const {
+  PermissionFlagsBits: P, ChannelType, MessageFlags, ContainerBuilder, SectionBuilder, TextDisplayBuilder,
+  ThumbnailBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
+} = require('discord.js');
 const settings = require('./settings');
+const { config } = require('./config');
+
+// Honey pot emoji from Twemoji (CC-BY 4.0). Set "honeypotImage" in config.json to use your own picture.
+const IMAGE = 'https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/72x72/1f36f.png';
 
 const LIMIT = 50;            // how many of their older messages to remove
 const WAIT_MS = 3000;        // spam bots post in bursts, so wait a moment and catch the whole burst
@@ -17,12 +24,61 @@ function add(guildId, channelId) {
 }
 function remove(guildId, channelId) {
   const before = list(guildId);
-  settings.set(guildId, { honeypots: before.filter((id) => id !== channelId) });
+  const stats = { ...settings.get(guildId).honeypotStats };
+  delete stats[channelId];
+  settings.set(guildId, { honeypots: before.filter((id) => id !== channelId), honeypotStats: stats });
   return before.includes(channelId);
+}
+
+// { channelId: { messageId, caught } } so the counter on the warning can be updated
+const statsOf = (guildId, channelId) => settings.get(guildId).honeypotStats?.[channelId] || { messageId: null, caught: 0 };
+function saveStats(guildId, channelId, patch) {
+  const all = { ...settings.get(guildId).honeypotStats };
+  all[channelId] = { ...statsOf(guildId, channelId), ...patch };
+  settings.set(guildId, { honeypotStats: all });
+}
+
+/** The warning card: big heading + text, honey pot on the right, "Caught: N" button under it. */
+function card(caught) {
+  const box = new ContainerBuilder()
+    .addSectionComponents(new SectionBuilder()
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(
+        '# DO NOT SEND MESSAGES IN THIS CHANNEL\n' +
+        'This channel is used to catch spam bots. Any message sent here will get your last 50 messages in this server deleted.',
+      ))
+      .setThumbnailAccessory(new ThumbnailBuilder().setURL(config.honeypotImage || IMAGE)))
+    .addActionRowComponents(new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('honeypot:count').setStyle(ButtonStyle.Secondary)
+        .setEmoji('\u{1F36F}').setLabel(`Caught: ${caught}`),
+    ));
+  return { components: [box], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
+}
+
+/** Posts the warning card (removing the old one if there is one). */
+async function postCard(channel) {
+  const { messageId, caught } = statsOf(channel.guild.id, channel.id);
+  if (messageId) await channel.messages.delete(messageId).catch(() => {});
+  const msg = await channel.send(card(caught));
+  saveStats(channel.guild.id, channel.id, { messageId: msg.id });
+  return msg;
+}
+
+async function countCatch(channel) {
+  const { messageId, caught } = statsOf(channel.guild.id, channel.id);
+  saveStats(channel.guild.id, channel.id, { caught: caught + 1 });
+  if (messageId) await channel.messages.edit(messageId, card(caught + 1)).catch(() => {});
+}
+
+/** The counter button does nothing; just tell Discord the click was seen. */
+async function handleButton(i) {
+  if (i.customId !== 'honeypot:count') return false;
+  await i.deferUpdate().catch(() => {});
+  return true;
 }
 /** purge all remakes a channel with a new id; keep it a honeypot. */
 function moved(guildId, oldId, newId) {
-  if (remove(guildId, oldId)) add(guildId, newId);
+  const { caught } = statsOf(guildId, oldId);
+  if (remove(guildId, oldId)) { add(guildId, newId); saveStats(guildId, newId, { caught }); }
 }
 
 /** The owner and admins can talk in it (to set it up or test) without losing anything. */
@@ -90,6 +146,7 @@ async function check(message) {
   const key = `${message.guild.id}:${message.author.id}`;
   if (busy.has(key)) return true; // already cleaning up after them
   busy.add(key);
+  countCatch(message.channel).catch(() => {});
   try {
     await new Promise((r) => setTimeout(r, WAIT_MS));
     const msgs = await findMessages(message.guild, message.author.id, message.id);
@@ -108,4 +165,4 @@ async function check(message) {
   return true;
 }
 
-module.exports = { check, add, remove, moved, list, isHoneypot };
+module.exports = { check, add, remove, moved, list, isHoneypot, postCard, handleButton };

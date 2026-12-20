@@ -17,6 +17,7 @@ const DEFAULTS = {
   blockedWords: [],       // added on top of config.moderation.blockedWords
   minAccountAgeDays: 0,   // kick accounts younger than this (0 = off)
   honeypots: [],          // trap channel ids (,honeypot create)
+  honeypotStats: {},      // { channelId: { messageId, caught } }
 };
 
 const get = (guildId) => ({ ...DEFAULTS, ...store.get(guildId, {}) });
