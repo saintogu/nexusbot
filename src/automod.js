@@ -41,6 +41,7 @@ async function handleAutoMod(message) {
 }
 
 async function punish(message, reason) {
+  require('./events').hideFromSnipe(message.id); // otherwise ,snipe would show what automod removed
   await message.delete().catch(() => {});
   const warn = await message.channel
     .send(v2({ embeds: [tagged(message.author, `your message was removed (${reason})`, 'warn')], allowedMentions: { users: [message.author.id] } }))

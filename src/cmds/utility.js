@@ -60,8 +60,8 @@ module.exports = [
       const list = events.snipes.get(ctx.channel.id) || [];
       const n = a.number || 1;
       const s = list[n - 1];
-      if (!s) return ctx.warn(n === 1 ? 'nothing to snipe here' : `there are only ${list.length} deleted messages saved here`);
-      const box = new EmbedBuilder().setAuthor({ name: s.author, iconURL: s.avatar }).setDescription(s.content || '*no text*')
+      if (!s) return ctx.warn(n === 1 ? 'nothing to snipe here' : `there ${list.length === 1 ? 'is only 1 deleted message' : `are only ${list.length} deleted messages`} saved here`);
+      const box = new EmbedBuilder().setAuthor({ name: s.author, iconURL: s.avatar || undefined }).setDescription(s.content || '*no text*')
         .setFooter({ text: `deleted ${n} of ${list.length}` }).setTimestamp(s.at).setColor(require('../ui').color());
       if (s.image) box.setImage(s.image);
       await ctx.reply({ embeds: [box] });
@@ -75,7 +75,7 @@ module.exports = [
     async run(ctx) {
       const s = events.editSnipes.get(ctx.channel.id);
       if (!s) return ctx.warn('nothing to snipe here');
-      const box = new EmbedBuilder().setAuthor({ name: s.author, iconURL: s.avatar }).setColor(require('../ui').color())
+      const box = new EmbedBuilder().setAuthor({ name: s.author, iconURL: s.avatar || undefined }).setColor(require('../ui').color())
         .addFields({ name: 'Before', value: s.before.slice(0, 1000) || '*no text*' }, { name: 'After', value: s.after.slice(0, 1000) || '*no text*' })
         .setTimestamp(s.at);
       await ctx.reply({ embeds: [box] });
@@ -110,8 +110,9 @@ module.exports = [
     example: 'remind 2h check the oven',
     async run(ctx, a) {
       if (a.time > 30 * 864e5) throw new ArgError("i can only remind you up to 30 days ahead");
+      if (reminders.entries().filter(([, r]) => r.userId === ctx.user.id).length >= 25) throw new ArgError('you already have 25 reminders, wait for some to go off first');
       const at = Date.now() + a.time;
-      const id = `${ctx.user.id}-${Date.now()}`;
+      const id = `${ctx.user.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       reminders.set(id, { userId: ctx.user.id, channelId: ctx.channel.id, text: a.text, at, made: Date.now() });
       await ctx.ok(`i'll remind you ${ts(at)}: **${a.text}**`);
     },
