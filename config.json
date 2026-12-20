@@ -9,7 +9,7 @@
   "hostName": "",
   "statusUrl": "",
   "autoRespond": {
-    "enabled": true,
+    "enabled": false,
     "channels": [],
     "ignoreRoles": [],
     "cooldownSeconds": 20,

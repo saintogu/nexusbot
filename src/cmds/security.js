@@ -235,4 +235,15 @@ module.exports = [
       }, honeypot.CONFIRM_MS);
     },
   },
+  {
+    name: 'autorespond', aliases: ['ar', 'autoreply'], category: 'server', perms: P.ManageGuild,
+    short: 'pause or resume the auto replies',
+    info: 'turns the automatic replies (the ai answers and keyword replies in chat) on or off for this server. `,ask` still works while they are off.',
+    args: [onOff], example: 'autorespond off',
+    async run(ctx, a) {
+      const on = readOnOff(a.state);
+      settings.set(ctx.guild.id, { autoRespond: on });
+      await ctx.ok(`auto replies are now **${on ? 'on' : 'paused'}**`);
+    },
+  },
 ];
