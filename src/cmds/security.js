@@ -246,4 +246,43 @@ module.exports = [
       await ctx.ok(`auto replies are now **${on ? 'on' : 'paused'}**`);
     },
   },
+  {
+    name: 'knowledge', aliases: ['kb', 'facts'], category: 'server', perms: P.ManageGuild,
+    short: 'teach the ai new facts',
+    info: 'adds facts the ai uses when it answers questions (on top of knowledge.md). ' +
+      '`add <fact>` teaches it something, `list` shows what was added, `remove <number>` deletes one, `clear` deletes all added facts. ' +
+      'write each fact as a full sentence, like "the windows version needs at least 4gb of ram".',
+    args: [
+      { name: 'action', type: 'word', required: true, description: 'add, list, remove or clear' },
+      { name: 'fact', type: 'text', description: 'the fact to add, or the number to remove' },
+    ],
+    example: 'knowledge add nexusworks 0.14 comes out in january',
+    async run(ctx, a) {
+      const kb = require('../knowledge');
+      const action = a.action.toLowerCase();
+      if (action === 'add' || action === 'learn') {
+        if (!a.fact) throw new UsageError('fact', true);
+        const n = kb.add(a.fact, ctx.user);
+        return ctx.ok(`got it, i'll use that when i answer (fact #${n})`);
+      }
+      if (action === 'list' || action === 'show') {
+        const entries = kb.list();
+        if (!entries.length) return ctx.reply({ embeds: [withAuthor(embed('No added facts yet. Add one with `knowledge add <fact>`', 'Knowledge'), ctx.user)] });
+        const lines = entries.map((e, i) => `\`${i + 1}\` ${e.text.replace(/\n/g, ' ').slice(0, 180)}`);
+        let body = '';
+        for (const l of lines) { if (body.length + l.length > 3500) { body += '\n...'; break; } body += `${l}\n`; }
+        return ctx.reply({ embeds: [withAuthor(embed(body.trim(), 'Knowledge'), ctx.user).setFooter({ text: `${entries.length} added fact${entries.length === 1 ? '' : 's'}` })], allowedMentions: { parse: [] } });
+      }
+      if (action === 'remove' || action === 'delete' || action === 'del') {
+        const gone = kb.remove(Number(a.fact));
+        if (!gone) throw new ArgError('give the number of the fact to remove (see `knowledge list`)');
+        return ctx.ok(`removed: ${gone.text.slice(0, 150)}`);
+      }
+      if (action === 'clear') {
+        const n = kb.clear();
+        return ctx.ok(`removed all ${n} added fact${n === 1 ? '' : 's'}. the facts from github are still there`);
+      }
+      throw new UsageError('action', false);
+    },
+  },
 ];

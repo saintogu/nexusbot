@@ -29,8 +29,6 @@
     "onlyIfLooksLikeQuestion": true,
     "contextMessages": 6,
     "unknownReply": "not sure about that one, a helper or mod should be able to sort you out",
-    "imageModel": "gemini-2.5-flash-image",
-    "maxDailyImages": 50,
     "freeChatUsers": [
       "outrageous_swan_66698"
     ]
