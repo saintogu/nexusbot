@@ -46,6 +46,9 @@ function tagged(user, text, kind = 'neutral') {
   return new EmbedBuilder().setDescription(`${KINDS[kind] ? `${icon(kind)} ` : ''}${user}: ${sentence(text)}`);
 }
 
+/** Plain box with no colored bar (auto replies, reminders, say). */
+const box = (text) => new EmbedBuilder().setDescription(String(text).slice(0, 3900));
+
 /** Embed with the person's name and avatar on top (for lists and help pages). */
 function withAuthor(e, user) {
   return e.setAuthor({ name: user.displayName || user.username, iconURL: user.displayAvatarURL?.() });
@@ -145,4 +148,4 @@ function v2(payload) {
   };
 }
 
-module.exports = { v2, icon, textBox, line, embed, tagged, sentence, withAuthor, color, permName, parseDuration, formatDuration };
+module.exports = { v2, box, icon, textBox, line, embed, tagged, sentence, withAuthor, color, permName, parseDuration, formatDuration };

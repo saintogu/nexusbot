@@ -1,5 +1,6 @@
 // Auto-responder: keyword triggers first (free + instant), then AI as a fallback.
 const { config } = require('./config');
+const { v2, box } = require('./ui');
 const { getHelpReply } = require('./ai');
 
 const cooldowns = new Map(); // userId -> timestamp
@@ -106,7 +107,7 @@ function send(message, content) {
 
 function reply(message, content) {
   // allowedMentions: never let an auto-reply ping @everyone/roles
-  return message.reply({ content, allowedMentions: { repliedUser: true, parse: [] } }).catch(() => {});
+  return message.reply(v2({ embeds: [box(content)], allowedMentions: { repliedUser: true, parse: [] } })).catch(() => {});
 }
 
 module.exports = { handleAutoRespond, matchTrigger, looksLikeQuestion };
