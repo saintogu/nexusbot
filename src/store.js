@@ -39,6 +39,16 @@ module.exports = {
     write(data);
     return removed;
   },
+  /** Every warning in a server newer than `sinceMs`: [{ userId, n, modId, reason, at }]. */
+  recentWarnings(guildId, sinceMs) {
+    const out = [];
+    for (const [k, list] of Object.entries(read())) {
+      const [g, userId] = k.split(':');
+      if (g !== guildId) continue;
+      list.forEach((w, i) => { if (w.at >= sinceMs) out.push({ userId, n: i + 1, ...w }); });
+    }
+    return out.sort((a, b) => a.at - b.at);
+  },
   clearWarnings(guildId, userId) {
     const data = read();
     const n = (data[key(guildId, userId)] || []).length;
