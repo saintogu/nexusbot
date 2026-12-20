@@ -26,7 +26,7 @@ function matchTrigger(text) {
 const HELP_HINTS = ['how', 'where', 'why', 'what', 'help', "can't", 'cant', 'cannot', "doesn't", 'doesnt',
   "won't", 'wont', 'not working', 'error', 'issue', 'problem', 'stuck', 'broken', 'fix', 'crash', 'bug',
   'possible', 'tutorial', 'wondering', 'need', 'idk', 'confused', 'explain', 'anyone know', 'is there',
-  'how to', 'way to', 'able to', 'supposed to'];
+  'how to', 'way to', 'able to', 'supposed to', 'download', 'install', 'link', 'update', 'export', 'get nexus'];
 
 // Messages that start like a question even without a "?" ("can i build a car in nexus")
 const QUESTION_START = /^(?:hey|hi|yo|so|um+|uh+|ok|okay|guys|bro|pls|please|,|\s)*\b(can|could|does|do|did|is|are|was|were|will|would|should|shall|which|who|whom|whose|when|has|have|any|anyone|anybody|someone|somebody|tell me|show me)\b/i;

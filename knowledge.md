@@ -1,6 +1,6 @@
 # NexusWorks knowledge base
 
-The AI answers ONLY from this file. Source: https://nexusrubi.github.io/NexusWrks/ (latest version listed there: v0.13.0, Dec 19, 2026).
+Facts the AI uses about NexusWorks. Source: https://nexusrubi.github.io/NexusWrks/ (latest version listed there: v0.13.0, Dec 19, 2026).
 Edit this file on GitHub to change what the bot knows; the server picks it up within ~2 minutes.
 
 ## What NexusWorks is
