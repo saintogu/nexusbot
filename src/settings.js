@@ -16,6 +16,7 @@ const DEFAULTS = {
   antiSpam: null,         // null = config.moderation.antiSpam.enabled
   blockedWords: [],       // added on top of config.moderation.blockedWords
   minAccountAgeDays: 0,   // kick accounts younger than this (0 = off)
+  honeypots: [],          // trap channel ids (,honeypot create)
 };
 
 const get = (guildId) => ({ ...DEFAULTS, ...store.get(guildId, {}) });
