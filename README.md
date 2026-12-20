@@ -30,14 +30,14 @@ In `config.json`: `description` changes the text on the help card, `helpBanner` 
 | Server | `addemoji` `autorole` `autoroleoff` `boosters` `emojis` `goodbye` `icon` `removeemoji` `roles` `serverbanner` `serverinfo` `setprefix` `topic` `triggers` `welcome` |
 | Social | `bio` `bite` `blush` `cry` `cuddle` `dance` `divorce` `feed` `handhold` `highfive` `hug` `kiss` `laugh` `marry` `partner` `pat` `poke` `profile` `rep` `slap` `tickle` `wave` |
 | Security | `antiinvite` `antilink` `antispam` `blockword` `honeypot` `minage` `security` `setlog` |
-
-**Honeypot:** run `,honeypot create` in a channel nobody should use. It wipes the channel and posts "DO NOT CHAT IN THIS CHANNEL". Anyone who talks there (spam bots, mostly) gets that message and their last 50 messages in the server deleted. The owner and admins are never caught. `,honeypot remove` turns it off, `,honeypot list` shows them all.
 | Fun | `8ball` `choose` `clap` `coinflip` `emojify` `joke` `mock` `rate` `reverse` `roll` `rps` `ship` `trivia` `wyr` |
 | Economy | `addmoney` `balance` `beg` `daily` `deposit` `gamble` `leaderboard` `pay` `removemoney` `rob` `slots` `weekly` `withdraw` `work` |
 | Voice | `vcdeafen` `vcinfo` `vckick` `vclimit` `vclock` `vcmove` `vcmoveall` `vcmute` `vcrename` `vcundeafen` `vcunlock` `vcunmute` |
 | Manipulation | `blur` `brighten` `circle` `contrast` `deepfry` `flip` `grayscale` `invert` `mirror` `pixelate` `posterize` `rotate` `sepia` |
 
 Social, fun, economy and manipulation are prefix only (Discord allows 100 slash commands per bot). Everything else also works as a slash command.
+
+**Honeypot:** run `,honeypot create` in a channel nobody should use. It wipes the channel and posts "DO NOT CHAT IN THIS CHANNEL". Anyone who talks there (spam bots, mostly) gets that message and their last 50 messages in the server deleted. The owner and admins are never caught. `,honeypot remove` turns it off, `,honeypot list` shows them all.
 
 **Who can use what:** commands that need a permission (ban needs Ban Members, and so on) only work for people with it. Moderation, server, security and voice commands that don't name one still need Manage Messages, Manage Server, Manage Server and Move Members, so regular members can't use them. The server owner and admins can use everything. To change that per role:
 
